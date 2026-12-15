@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type ReactNode, type Dispatch, type SetStateAction, type FormEvent } from "react";
+import { useEffect, useState, type ReactNode, type Dispatch, type SetStateAction, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bell,
   CalendarDays,
+  Clock3,
   ChevronRight,
   CircleUserRound,
   Eye,
@@ -57,10 +58,51 @@ export default function SettingsPage() {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
+  const [serviceHideAfterMinutes, setServiceHideAfterMinutes] = useState(60);
+  const [servicePreferenceLoading, setServicePreferenceLoading] = useState(true);
+  const [servicePreferenceSaving, setServicePreferenceSaving] = useState(false);
+  const [servicePreferenceError, setServicePreferenceError] = useState("");
 
   const displayName = profile?.display_name?.trim() || user?.email?.split("@")[0] || "Mein Konto";
   const email = user?.email || "Nicht verfügbar";
   const accountStatus = profile?.active === false ? "Inaktiv" : "Aktiv";
+
+  useEffect(() => {
+    if (!user?.id) {
+      setServicePreferenceLoading(false);
+      return;
+    }
+    let active = true;
+    void createClient()
+      .from("member_preferences")
+      .select("service_hide_after_minutes")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setServicePreferenceError("Die Einstellung konnte nicht geladen werden. Bitte prüfe, ob die Datenbankmigration 015 angewendet wurde.");
+        } else if (data?.service_hide_after_minutes !== undefined && data?.service_hide_after_minutes !== null) {
+          setServiceHideAfterMinutes(Number(data.service_hide_after_minutes));
+        }
+        setServicePreferenceLoading(false);
+      });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  async function saveServiceHideAfter(minutes: number) {
+    if (!user?.id) return;
+    setServiceHideAfterMinutes(minutes);
+    setServicePreferenceSaving(true);
+    setServicePreferenceError("");
+    const { error } = await createClient().from("member_preferences").upsert({
+      user_id: user.id,
+      service_hide_after_minutes: minutes,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) setServicePreferenceError("Die Einstellung konnte nicht gespeichert werden. Bitte prüfe, ob die Datenbankmigration 015 angewendet wurde.");
+    setServicePreferenceSaving(false);
+  }
 
   const toggle = <T extends Record<string, boolean>>(
     key: keyof T,
@@ -113,6 +155,23 @@ export default function SettingsPage() {
             <ToggleRow title="Animationen" description="Sanfte Bewegungen und Übergänge verwenden." value={appearance.animations} onChange={() => toggle("animations", setAppearance)} />
             <ToggleRow title="Hintergrund-Effekt" description="Den animierten Amber-Hintergrund anzeigen." value={appearance.background} onChange={() => toggle("background", setAppearance)} />
             <ToggleRow title="Kompakte Darstellung" description="Listen und Karten etwas platzsparender darstellen." value={appearance.compact} onChange={() => toggle("compact", setAppearance)} />
+          </div>
+        </SettingsSection>
+
+        <SettingsSection icon={<Clock3 size={21} />} eyebrow="Meine Dienste" title="Vergangene Dienste" description="Lege fest, wann ein Dienst nach seiner geplanten Startzeit aus der Übersicht der kommenden Dienste verschwindet. Er bleibt anschließend im Verlauf erhalten.">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <label htmlFor="service-hide-after" className="block font-semibold text-white">Nach welcher Zeit aus „Meine Dienste“ ausblenden?</label>
+            <p className="mt-1 text-sm leading-6 text-white/45">Die Zeit wird ab der eingetragenen Anfangszeit des Dienstes gerechnet. Abgeschlossene Dienste erscheinen sofort im Verlauf.</p>
+            <select id="service-hide-after" value={serviceHideAfterMinutes} disabled={servicePreferenceLoading || servicePreferenceSaving} onChange={(event) => void saveServiceHideAfter(Number(event.target.value))} className="mt-4 h-12 w-full max-w-sm rounded-xl border border-white/10 bg-[#111] px-4 text-sm text-white outline-none focus:border-amber-300/40 disabled:opacity-50">
+              <option value={0}>Sofort nach Beginn</option>
+              <option value={30}>Nach 30 Minuten</option>
+              <option value={60}>Nach 1 Stunde (Standard)</option>
+              <option value={120}>Nach 2 Stunden</option>
+              <option value={240}>Nach 4 Stunden</option>
+              <option value={1440}>Nach 24 Stunden</option>
+            </select>
+            <p className="mt-3 text-xs text-white/35">{servicePreferenceLoading ? "Einstellung wird geladen…" : servicePreferenceSaving ? "Wird gespeichert…" : "Die Einstellung wird für dein Konto gespeichert."}</p>
+            {servicePreferenceError && <p role="alert" className="mt-3 text-sm text-red-300">{servicePreferenceError}</p>}
           </div>
         </SettingsSection>
 
