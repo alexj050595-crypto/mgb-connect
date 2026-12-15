@@ -38,14 +38,8 @@ function normalizeTime(value: string): string | null {
 function isWeekday(value: string): boolean {
   return /^(mo|di|mi|do|fr|sa|so)(ntag|nstag|ttwoch|nnerstag|eitag|mstag|nntag)?\.?$/i.test(value);
 }
-function stripKnownPlanNotes(value: string): string {
-  return value.replace(/\b[12]\.\s*Advent\b/gi, " ");
-}
 function extractInlineNotes(value: string): string[] {
   return unique(value.match(/\b[12]\.\s*Advent\b/gi) ?? []);
-}
-function extractNames(value: string): string[] {
-  return unique((value.match(NAME_GLOBAL_RE) ?? []).filter((name) => ABBREV_RE.test(name)));
 }
 function makeAppointment(dateISO: string, time: string, notes: string[] = [], assignedNames: string[] = []): MgbPlanAppointment {
   return { title: DEFAULT_PLAN_SERVICE_TITLE, dateISO, time, notes: unique(notes), assignedNames: unique(assignedNames), points: DEFAULT_PLAN_SERVICE_POINTS };
@@ -152,11 +146,21 @@ export async function parsePdfPlan(file: File): Promise<ParseResult> {
 
   function namesInRow(row: PositionedRow): NameCandidate[] {
     const candidates: NameCandidate[] = [];
-    for (const item of row.items) {
+    for (let index = 0; index < row.items.length; index++) {
+      const item = row.items[index];
       const matches = [...item.text.matchAll(NAME_GLOBAL_RE)].filter((match) => ABBREV_RE.test(match[0]));
       for (const match of matches) {
         const offset = match.index ?? 0;
         candidates.push({ x: item.x + offset * 2.5, text: clean(match[0]) });
+      }
+      // Some PDF generators split a printed name into surname and initial
+      // text items. Rejoin only close neighbours, never the next name column.
+      if (matches.length === 0 && /^[\p{L}][\p{L}'’-]*$/u.test(item.text)) {
+        const next = row.items[index + 1];
+        if (next && /^[\p{L}]{1,3}\.?$/u.test(next.text) && next.x - item.x <= 24) {
+          candidates.push({ x: item.x, text: item.text + " " + next.text });
+          index++;
+        }
       }
     }
     return candidates;
