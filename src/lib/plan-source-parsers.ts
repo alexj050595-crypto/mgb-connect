@@ -91,58 +91,129 @@ export async function parseXlsxPlan(file: File): Promise<ParseResult> {
   return buildPlan(file.name, "xlsx", appointments, []);
 }
 
-/** Parses selectable text in a PDF. Image-only/scanned PDFs require OCR and are rejected clearly. */
+/** Parses selectable text in a PDF using page, baseline and the four printed name columns. */
 export async function parsePdfPlan(file: File): Promise<ParseResult> {
   pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.mjs", import.meta.url).toString();
   const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-  const rows: Array<{ page: number; y: number; items: Array<{ x: number; text: string }> }> = [];
+  type PositionedItem = { x: number; text: string };
+  type PositionedRow = { page: number; y: number; items: PositionedItem[] };
+  type NameCandidate = { x: number; text: string };
+  const rows: PositionedRow[] = [];
 
+  // Keep the PDF's geometry. Adjacent columns must not be merged just because
+  // they share a visual baseline.
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
     for (const raw of content.items) {
       const item = raw as PdfTextItem;
-      if (!item.str?.trim() || !item.transform) continue;
+      const text = clean(item.str);
+      if (!text || !item.transform) continue;
       const x = item.transform[4] ?? 0;
       const y = item.transform[5] ?? 0;
-      let row = rows.find((candidate) => candidate.page === pageNumber && Math.abs(candidate.y - y) < 2.5);
-      if (!row) { row = { page: pageNumber, y, items: [] }; rows.push(row); }
-      row.items.push({ x, text: clean(item.str) });
+      let row = rows.find((candidate) => candidate.page === pageNumber && Math.abs(candidate.y - y) <= 1.6);
+      if (!row) {
+        row = { page: pageNumber, y, items: [] };
+        rows.push(row);
+      }
+      row.items.push({ x, text });
     }
   }
 
   rows.sort((a, b) => a.page - b.page || b.y - a.y);
+  for (const row of rows) row.items.sort((a, b) => a.x - b.x);
+
+  // Learn the four column start positions from actual name entries. This
+  // adapts to slightly shifted text in different PDF exports.
+  const allNameXs = rows.flatMap((row) =>
+    row.items.filter((item) => ABBREV_RE.test(item.text)).map((item) => item.x)
+  ).sort((a, b) => a - b);
+  const columnAnchors: number[] = [];
+  if (allNameXs.length >= 4) {
+    for (let column = 0; column < 4; column++) {
+      const index = Math.min(allNameXs.length - 1, Math.floor((column + 0.5) * allNameXs.length / 4));
+      columnAnchors.push(allNameXs[index]);
+    }
+    for (let pass = 0; pass < 8; pass++) {
+      const buckets = columnAnchors.map(() => [] as number[]);
+      for (const x of allNameXs) {
+        let nearest = 0;
+        for (let i = 1; i < columnAnchors.length; i++) {
+          if (Math.abs(x - columnAnchors[i]) < Math.abs(x - columnAnchors[nearest])) nearest = i;
+        }
+        buckets[nearest].push(x);
+      }
+      for (let i = 0; i < buckets.length; i++) {
+        if (buckets[i].length) columnAnchors[i] = buckets[i].reduce((sum, value) => sum + value, 0) / buckets[i].length;
+      }
+      columnAnchors.sort((a, b) => a - b);
+    }
+  }
+
+  function namesInRow(row: PositionedRow): NameCandidate[] {
+    const candidates: NameCandidate[] = [];
+    for (const item of row.items) {
+      const matches = [...item.text.matchAll(NAME_GLOBAL_RE)].filter((match) => ABBREV_RE.test(match[0]));
+      for (const match of matches) {
+        const offset = match.index ?? 0;
+        candidates.push({ x: item.x + offset * 2.5, text: clean(match[0]) });
+      }
+    }
+    return candidates;
+  }
+
+  function columnFor(x: number): number {
+    if (columnAnchors.length !== 4) return 0;
+    let nearest = 0;
+    for (let i = 1; i < 4; i++) {
+      if (Math.abs(x - columnAnchors[i]) < Math.abs(x - columnAnchors[nearest])) nearest = i;
+    }
+    return nearest;
+  }
+
   const appointments: MgbPlanAppointment[] = [];
   let current: MgbPlanAppointment | null = null;
 
   for (const row of rows) {
-    row.items.sort((a, b) => a.x - b.x);
     const rowText = row.items.map((item) => item.text).join(" ");
     const dateISO = toISO(rowText);
-    const time = normalizeTime(rowText);
+    // Only a clock value (HH:MM) starts a service. Notes such as "11 Uhr Probe"
+    // are intentionally not interpreted as service times.
+    const timeItem = row.items.find((item) => TIME_RE.test(item.text));
+    const time = timeItem ? normalizeTime(timeItem.text) : null;
 
     if (dateISO && time) {
       if (current) appointments.push(current);
-      const names = extractNames(stripKnownPlanNotes(rowText));
-      const inlineNotes = extractInlineNotes(rowText);
-      const nameWords = names.flatMap((name) => name.split(/\s+/).map((part) => part.toLocaleLowerCase("de-DE")));
       const notes = row.items
         .map((item) => item.text)
-        .filter((text) => !DATE_RE.test(text) && !TIME_RE.test(text) && !isWeekday(text) && text !== "1." && text !== "2." && text.toLocaleLowerCase("de-DE") !== "advent")
-        .filter((text) => !nameWords.includes(text.toLocaleLowerCase("de-DE")) && !names.some((name) => name.toLocaleLowerCase("de-DE") === text.toLocaleLowerCase("de-DE")));
-      current = makeAppointment(dateISO, time, [...notes, ...inlineNotes], names);
-      continue;
+        .filter((value) =>
+          !DATE_RE.test(value) &&
+          !TIME_RE.test(value) &&
+          !isWeekday(value) &&
+          !ABBREV_RE.test(value) &&
+          !/^(?:1\.|2\.)$/i.test(value) &&
+          !/^advent$/i.test(value)
+        );
+      current = makeAppointment(dateISO, time, notes, []);
     }
 
     if (!current) continue;
-    const names = extractNames(stripKnownPlanNotes(rowText));
+    const candidates = namesInRow(row);
+    candidates.sort((a, b) => columnFor(a.x) - columnFor(b.x) || a.x - b.x);
+    current.assignedNames = unique([...current.assignedNames, ...candidates.map((candidate) => candidate.text)]);
+
     const inlineNotes = extractInlineNotes(rowText);
-    current.assignedNames = unique([...current.assignedNames, ...names]);
-    const nameWords = names.flatMap((name) => name.split(/\s+/).map((part) => part.toLocaleLowerCase("de-DE")));
     const notes = row.items
       .map((item) => item.text)
-      .filter((text) => !DATE_RE.test(text) && !TIME_RE.test(text) && !isWeekday(text) && text !== "1." && text !== "2." && text.toLocaleLowerCase("de-DE") !== "advent")
-      .filter((text) => !nameWords.includes(text.toLocaleLowerCase("de-DE")) && !names.some((name) => name.toLocaleLowerCase("de-DE") === text.toLocaleLowerCase("de-DE")));
+      .filter((value) =>
+        !DATE_RE.test(value) &&
+        !TIME_RE.test(value) &&
+        !isWeekday(value) &&
+        !ABBREV_RE.test(value) &&
+        !/^(?:1\.|2\.)$/i.test(value) &&
+        !/^advent$/i.test(value) &&
+        !inlineNotes.includes(value)
+      );
     current.notes = unique([...current.notes, ...notes, ...inlineNotes]);
   }
 
@@ -150,7 +221,19 @@ export async function parsePdfPlan(file: File): Promise<ParseResult> {
   if (!appointments.length) {
     throw new Error("Im PDF wurde kein auslesbarer Termin mit Datum und Uhrzeit gefunden. Bei einem Scan ohne Textebene wird OCR benötigt; diese wird derzeit nicht unterstützt.");
   }
-  return buildPlan(file.name, "pdf", appointments, [
-    `PDF-Texterkennung: ${appointments.length} Termine und ${appointments.reduce((count, appointment) => count + appointment.assignedNames.length, 0)} Namenseinträge erkannt. Bitte kontrolliere die Vorschau besonders sorgfältig; Handschrift kann nicht ausgelesen werden.`,
-  ]);
+
+  const warnings = [
+    "PDF-Texterkennung: " + appointments.length + " Termine und " +
+    appointments.reduce((count, appointment) => count + appointment.assignedNames.length, 0) +
+    " Namenseinträge erkannt. Die vier Namensspalten werden positionsbasiert getrennt ausgewertet.",
+  ];
+  appointments.forEach((appointment) => {
+    if (appointment.assignedNames.length > 20) {
+      warnings.push(appointment.dateISO + " " + appointment.time + ": Ungewöhnlich viele (" + appointment.assignedNames.length + ") Namen erkannt. Bitte diesen Gottesdienst vor dem Import besonders sorgfältig prüfen.");
+    }
+    if (appointment.assignedNames.length === 0) {
+      warnings.push(appointment.dateISO + " " + appointment.time + ": Keine Namen erkannt. Der Termin würde als offener Dienst importiert.");
+    }
+  });
+  return buildPlan(file.name, "pdf", appointments, warnings);
 }
