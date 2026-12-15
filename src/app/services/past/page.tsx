@@ -17,6 +17,12 @@ export default function PastServicesPage() {
   const [hideAfterMinutes, setHideAfterMinutes] = useState(60);
   const { myServices } = useServices();
   const { user } = useAuth();
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -28,11 +34,11 @@ export default function PastServicesPage() {
   }, [user?.id]);
 
   const pastServices = useMemo(() => {
-    const cutoff = Date.now() - hideAfterMinutes * 60_000;
+    const cutoff = now - hideAfterMinutes * 60_000;
     return [...myServices]
       .filter((service) => service.status === "completed" || getServiceStartTimestamp(service.dateISO, service.time) <= cutoff)
       .sort((a, b) => getServiceStartTimestamp(b.dateISO, b.time) - getServiceStartTimestamp(a.dateISO, a.time));
-  }, [myServices, hideAfterMinutes]);
+  }, [myServices, hideAfterMinutes, now]);
 
   return (
     <main className="relative min-h-screen overflow-hidden">
