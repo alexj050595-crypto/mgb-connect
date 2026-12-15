@@ -11,6 +11,7 @@ import {
   ClipboardList,
   FileText,
   Users,
+  History,
 } from "lucide-react";
 
 import Background from "@/components/layout/Background";
@@ -50,6 +51,9 @@ export default function LeaderDashboard() {
 
   const canConfirmRequests =
     hasPermission("confirm_requests");
+
+  const canViewExchangeHistory =
+    hasPermission("view_exchange_history");
 
   /*
    * ============================================================
@@ -399,6 +403,15 @@ export default function LeaderDashboard() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
+
+            {canViewExchangeHistory && (
+              <LeaderAction
+                href="/leader/exchange-history"
+                icon={History}
+                title="Tauschverlauf"
+                description="Freigaben, Übernahmen und Anwesenheit chronologisch nachvollziehen."
+              />
+            )}
 
             {/* ==================================================
                 MESSDIENERPLAN
