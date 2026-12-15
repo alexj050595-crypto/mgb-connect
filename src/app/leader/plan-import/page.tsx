@@ -215,7 +215,13 @@ export default function PlanImportPage() {
         p_source_plan: plan,
         p_source_file_name: plan.sourceFileName ?? "Messdienerplan",
       });
-      if (importError) throw importError;
+      if (importError) {
+        const details = importError.message ?? "";
+        if (importError.code === "PGRST202" || details.includes("import_plan_services") || details.includes("schema cache")) {
+          throw new Error("Der Teilimport ist in der Datenbank noch nicht vollständig eingerichtet. Bitte wende in Supabase zuerst die Migration 009_reversible_plan_imports.sql an und lade die Seite danach neu. Die bestätigten Namenszuordnungen wurden bereits gespeichert; die Dienste wurden noch nicht importiert.");
+        }
+        throw importError;
+      }
       await refreshServices();
       const importedCount = typeof data === "object" && data !== null && "service_count" in data ? Number(data.service_count) : services.length;
       const skippedCount = abbreviations.filter((name) => !selections[normalizePlanAbbreviation(name)]?.confirmed).length;
