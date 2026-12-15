@@ -17,6 +17,12 @@ export default function ServicesPage() {
   const [hideAfterMinutes, setHideAfterMinutes] = useState(60);
   const { myServices } = useServices();
   const { user } = useAuth();
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -28,7 +34,7 @@ export default function ServicesPage() {
   }, [user?.id]);
 
   const sortedServices = useMemo(() => [...myServices].sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time)), [myServices]);
-  const cutoff = Date.now() - hideAfterMinutes * 60_000;
+  const cutoff = now - hideAfterMinutes * 60_000;
   const upcomingServices = useMemo(() => sortedServices.filter((service) => service.status !== "completed" && getServiceStartTimestamp(service.dateISO, service.time) > cutoff), [sortedServices, cutoff]);
   const nextService = upcomingServices[0];
 
