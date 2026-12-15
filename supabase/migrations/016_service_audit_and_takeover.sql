@@ -220,7 +220,7 @@ begin
   end if;
 
   return query
-  select e.id,e.service_id,s.title,s.date_iso,s.time,e.event_type,
+  select e.id,e.service_id,coalesce(s.title,ds.title),coalesce(s.date_iso,ds.date_iso),coalesce(s.time,ds.time),e.event_type,
     coalesce(actor.display_name,'Gelöschter Benutzer'),
     coalesce(src.display_name,'–'),coalesce(dst.display_name,'–'),
     e.details,e.created_at
