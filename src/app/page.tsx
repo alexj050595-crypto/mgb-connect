@@ -17,6 +17,7 @@ import { CalendarDays, Clock, RefreshCcw } from "lucide-react";
 import { useServices } from "@/context/ServiceContext";
 import { useAuth } from "@/context/AuthContext";
 import type { ServiceStatus } from "@/data/services";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -32,9 +33,11 @@ export default function Home() {
     return [...myServices]
       .filter(
         (service) =>
-          service.status !== "completed" && service.status !== "excused"
+          service.status !== "completed" &&
+          service.status !== "excused" &&
+          getServiceStartTimestamp(service.dateISO, service.time) > Date.now()
       )
-      .sort((a, b) => a.dateISO.localeCompare(b.dateISO))[0];
+      .sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time))[0];
   }, [myServices]);
 
   const openExchangeCount = useMemo(
@@ -98,7 +101,7 @@ export default function Home() {
             </div>
             <Link href="/services" className="flex shrink-0 items-center gap-2 text-xs text-white/40 transition hover:text-amber-300 sm:text-sm">
               <RefreshCcw size={15} />
-              <span>{myServices.length} {myServices.length === 1 ? "Dienst" : "Dienste"}</span>
+              <span>{myServices.filter((service) => service.status !== "completed" && service.status !== "excused" && getServiceStartTimestamp(service.dateISO, service.time) > Date.now()).length} kommende Dienste</span>
             </Link>
           </div>
 
