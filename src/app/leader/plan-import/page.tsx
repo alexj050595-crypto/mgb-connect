@@ -229,11 +229,16 @@ export default function PlanImportPage() {
         legacyImport = !fallback.error;
       }
       if (importError) {
-        const details = importError.message ?? "Unbekannter Datenbankfehler";
-        if (importError.code === "PGRST202" || details.includes("import_plan_services") || details.includes("schema cache")) {
-          throw new Error("Die Datenbankfunktion für den Planimport fehlt oder ist veraltet. Bitte führe in Supabase die Migration 007_plan_import.sql und anschließend 009_reversible_plan_imports.sql aus. Technische Meldung: " + details);
+        const diagnostic = [
+          importError.message ? `Meldung: ${importError.message}` : null,
+          importError.code ? `Code: ${importError.code}` : null,
+          importError.details ? `Details: ${importError.details}` : null,
+          importError.hint ? `Hinweis: ${importError.hint}` : null,
+        ].filter(Boolean).join(" · ");
+        if (importError.code === "PGRST202") {
+          throw new Error("Supabase/PostgREST findet die Importfunktion mit den erwarteten Parametern nicht. Da Migration 009 bereits vorhanden ist, führe bitte nicht erneut die Migration aus. Wahrscheinlich ist der API-Schema-Cache noch nicht aktualisiert. In Supabase SQL Editor einmal ausführen: NOTIFY pgrst, 'reload schema'; Danach die Seite neu laden. Technische Diagnose: " + diagnostic);
         }
-        throw new Error("Der Planimport wurde von der Datenbank abgelehnt: " + details);
+        throw new Error("Der Planimport wurde von der Datenbank abgelehnt. " + diagnostic);
       }
       await refreshServices();
       const importedCount = typeof data === "number"
