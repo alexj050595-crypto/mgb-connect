@@ -51,7 +51,7 @@ export default function ServiceCard() {
           <p className="text-sm uppercase tracking-[0.18em] text-amber-300/80">
             Nächster Dienst
           </p>
-          <h2 className="mt-2 break-words text-2xl font-black text-white">
+          <h2 className="mt-2 min-w-0 text-xl font-black leading-tight text-white [overflow-wrap:anywhere] sm:text-2xl">
             {nextService.title}
           </h2>
         </div>
