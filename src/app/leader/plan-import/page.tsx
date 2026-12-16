@@ -209,17 +209,50 @@ export default function PlanImportPage() {
       if (!services.length) {
         throw new Error("Es gibt noch keinen Dienst mit einer bestätigten Person oder einem offenen Termin. Bitte ordne mindestens ein Kürzel zu oder prüfe Termine ohne Namen.");
       }
-      const { data, error: importError } = await supabase.rpc("import_plan_services", {
+      let { data, error: importError } = await supabase.rpc("import_plan_services", {
         p_services: services,
         p_demo: demoMode,
         p_source_plan: plan,
         p_source_file_name: plan.sourceFileName ?? "Messdienerplan",
       });
-      if (importError) throw importError;
+      let legacyImport = false;
+      // Older databases may still have migration 007's two-argument RPC.
+      // Fall back to it so the plan can still be imported; migration 009
+      // adds the reversible batch metadata and remains recommended.
+      if (importError?.code === "PGRST202") {
+        const fallback = await supabase.rpc("import_plan_services", {
+          p_services: services,
+          p_demo: demoMode,
+        });
+        data = fallback.data;
+        importError = fallback.error;
+        legacyImport = !fallback.error;
+      }
+      if (importError) {
+        const duplicateMatch = importError.message?.match(/DUPLICATE_SERVICE:\\s*(.*?)\\s*\\|\\s*(.*?)\\s*\\|\\s*(.*?)\\s*\\|\\s*(.*?)\\s*\\|\\s*(.*)$/);
+        if (duplicateMatch) {
+          const [, title, date, time, person, reason] = duplicateMatch;
+          throw new Error(`Doppelter Dienst erkannt: „${title}“ am ${date} um ${time} Uhr für ${person}. Ursache: ${reason}. Es wurde nichts importiert.`);
+        }
+        const diagnostic = [
+          importError.message ? `Meldung: ${importError.message}` : null,
+          importError.code ? `Code: ${importError.code}` : null,
+          importError.details ? `Details: ${importError.details}` : null,
+          importError.hint ? `Hinweis: ${importError.hint}` : null,
+        ].filter(Boolean).join(" · ");
+        if (importError.code === "PGRST202") {
+          throw new Error("Supabase/PostgREST findet die Importfunktion mit den erwarteten Parametern nicht. Da Migration 009 bereits vorhanden ist, führe bitte nicht erneut die Migration aus. Wahrscheinlich ist der API-Schema-Cache noch nicht aktualisiert. In Supabase SQL Editor einmal ausführen: NOTIFY pgrst, 'reload schema'; Danach die Seite neu laden. Technische Diagnose: " + diagnostic);
+        }
+        throw new Error("Der Planimport wurde von der Datenbank abgelehnt. " + diagnostic);
+      }
       await refreshServices();
-      const importedCount = typeof data === "object" && data !== null && "service_count" in data ? Number(data.service_count) : services.length;
+      const importedCount = typeof data === "number"
+        ? data
+        : typeof data === "object" && data !== null && "service_count" in data
+          ? Number(data.service_count)
+          : services.length;
       const skippedCount = abbreviations.filter((name) => !selections[normalizePlanAbbreviation(name)]?.confirmed).length;
-      setMessage(importedCount + " Dienste wurden " + (demoMode ? "im Demo-Modus" : "in der echten Datenwelt") + " importiert. " + (skippedCount ? skippedCount + " Kürzel ohne Zuordnung wurden ausgelassen. Du kannst sie später im Zuordnungsmanager ergänzen." : "Alle verwendeten Namenszuordnungen wurden gespeichert.") + " Den Import kannst du im Zuordnungsmanager rückgängig machen.");
+      setMessage(importedCount + " Dienste wurden " + (demoMode ? "im Demo-Modus" : "in der echten Datenwelt") + " importiert. " + (skippedCount ? skippedCount + " Kürzel ohne Zuordnung wurden ausgelassen. " : "") + (legacyImport ? "Hinweis: Die ältere Importfunktion wurde verwendet; für rückgängig machbare Importe bitte Migration 009_reversible_plan_imports.sql in Supabase ausführen. " : "Der Import ist im Zuordnungsmanager rückgängig machbar. ") + (skippedCount ? "Die offenen Kürzel kannst du später im Zuordnungsmanager ergänzen." : "Alle verwendeten Namenszuordnungen wurden gespeichert."));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Der Import ist fehlgeschlagen.");
     } finally {

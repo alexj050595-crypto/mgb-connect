@@ -11,6 +11,7 @@ import {
   Users,
   BarChart3,
   CheckCircle2,
+  History,
   Megaphone,
   UserCog,
 } from "lucide-react";
@@ -158,6 +159,15 @@ export const navigationItems: NavigationItem[] = [
       "admin",
     ],
     permission: "view_leader_area",
+  },
+
+  {
+    href: "/leader/exchange-history",
+    icon: History,
+    title: "Tauschverlauf",
+    description: "Freigaben, Übernahmen und Anwesenheit lückenlos nachvollziehen",
+    roles: ["planschreiber", "admin"],
+    permission: "view_exchange_history",
   },
 
   {
