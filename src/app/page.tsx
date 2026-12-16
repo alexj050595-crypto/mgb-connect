@@ -76,15 +76,15 @@ export default function Home() {
             className="group mt-6 block rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 backdrop-blur-2xl transition hover:border-amber-400/30 hover:bg-amber-400/[0.13] focus:outline-none focus:ring-2 focus:ring-amber-300/40 sm:mt-10 sm:rounded-[30px] sm:p-6"
           >
             <div className="flex min-h-[150px] flex-col gap-5 md:min-h-[180px] md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-3">
                   <p className="text-xs uppercase tracking-[0.18em] text-amber-300/80 sm:text-sm">Nächster Dienst</p>
                   <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/50 transition group-hover:border-amber-400/20 group-hover:text-amber-300">Öffnen</span>
                 </div>
                 <h2 className="mt-2 truncate text-2xl font-black text-white sm:text-3xl">{nextService.title}</h2>
                 <div className="mt-3 flex flex-col gap-2 text-sm text-white/65 sm:flex-row sm:flex-wrap sm:gap-x-5">
-                  <div className="flex items-center gap-2"><CalendarDays size={16} /><span>{nextService.date}</span></div>
-                  <div className="flex items-center gap-2"><Clock size={16} /><span>{nextService.time}</span></div>
+                  <div className="flex items-center gap-2"><CalendarDays size={16} className="shrink-0" /><span>{nextService.date}</span></div>
+                  <div className="flex items-center gap-2"><Clock size={16} className="shrink-0" /><span>{nextService.time}</span></div>
                 </div>
                 <p className="mt-3 text-sm text-white/50">Treffen {nextService.meeting}</p>
               </div>
