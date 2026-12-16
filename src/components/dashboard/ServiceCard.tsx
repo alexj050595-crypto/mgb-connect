@@ -47,11 +47,11 @@ export default function ServiceCard() {
       className="group flex h-full min-h-[320px] flex-col rounded-[28px] border border-white/10 bg-white/[0.045] p-6 backdrop-blur-2xl transition-all duration-200 hover:border-amber-400/20 hover:bg-white/[0.065] focus:outline-none focus:ring-2 focus:ring-amber-400/30"
     >
       <div className="flex items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-sm uppercase tracking-[0.18em] text-amber-300/80">
             Nächster Dienst
           </p>
-          <h2 className="mt-2 text-2xl font-black text-white">
+          <h2 className="mt-2 break-words text-2xl font-black text-white">
             {nextService.title}
           </h2>
         </div>
@@ -63,12 +63,12 @@ export default function ServiceCard() {
 
       <div className="mt-6 space-y-3">
         <div className="flex items-center gap-3 text-sm text-white/60">
-          <CalendarDays size={17} />
+          <CalendarDays size={17} className="shrink-0" />
           <span>{nextService.date}</span>
         </div>
 
         <div className="flex items-center gap-3 text-sm text-white/60">
-          <Clock size={17} />
+          <Clock size={17} className="shrink-0" />
           <span>{nextService.time}</span>
         </div>
       </div>
