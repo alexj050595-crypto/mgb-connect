@@ -209,23 +209,40 @@ export default function PlanImportPage() {
       if (!services.length) {
         throw new Error("Es gibt noch keinen Dienst mit einer bestätigten Person oder einem offenen Termin. Bitte ordne mindestens ein Kürzel zu oder prüfe Termine ohne Namen.");
       }
-      const { data, error: importError } = await supabase.rpc("import_plan_services", {
+      let { data, error: importError } = await supabase.rpc("import_plan_services", {
         p_services: services,
         p_demo: demoMode,
         p_source_plan: plan,
         p_source_file_name: plan.sourceFileName ?? "Messdienerplan",
       });
+      let legacyImport = false;
+      // Older databases may still have migration 007's two-argument RPC.
+      // Fall back to it so the plan can still be imported; migration 009
+      // adds the reversible batch metadata and remains recommended.
+      if (importError?.code === "PGRST202") {
+        const fallback = await supabase.rpc("import_plan_services", {
+          p_services: services,
+          p_demo: demoMode,
+        });
+        data = fallback.data;
+        importError = fallback.error;
+        legacyImport = !fallback.error;
+      }
       if (importError) {
-        const details = importError.message ?? "";
+        const details = importError.message ?? "Unbekannter Datenbankfehler";
         if (importError.code === "PGRST202" || details.includes("import_plan_services") || details.includes("schema cache")) {
-          throw new Error("Der Teilimport ist in der Datenbank noch nicht vollständig eingerichtet. Bitte wende in Supabase zuerst die Migration 009_reversible_plan_imports.sql an und lade die Seite danach neu. Die bestätigten Namenszuordnungen wurden bereits gespeichert; die Dienste wurden noch nicht importiert.");
+          throw new Error("Die Datenbankfunktion für den Planimport fehlt oder ist veraltet. Bitte führe in Supabase die Migration 007_plan_import.sql und anschließend 009_reversible_plan_imports.sql aus. Technische Meldung: " + details);
         }
-        throw importError;
+        throw new Error("Der Planimport wurde von der Datenbank abgelehnt: " + details);
       }
       await refreshServices();
-      const importedCount = typeof data === "object" && data !== null && "service_count" in data ? Number(data.service_count) : services.length;
+      const importedCount = typeof data === "number"
+        ? data
+        : typeof data === "object" && data !== null && "service_count" in data
+          ? Number(data.service_count)
+          : services.length;
       const skippedCount = abbreviations.filter((name) => !selections[normalizePlanAbbreviation(name)]?.confirmed).length;
-      setMessage(importedCount + " Dienste wurden " + (demoMode ? "im Demo-Modus" : "in der echten Datenwelt") + " importiert. " + (skippedCount ? skippedCount + " Kürzel ohne Zuordnung wurden ausgelassen. Du kannst sie später im Zuordnungsmanager ergänzen." : "Alle verwendeten Namenszuordnungen wurden gespeichert.") + " Den Import kannst du im Zuordnungsmanager rückgängig machen.");
+      setMessage(importedCount + " Dienste wurden " + (demoMode ? "im Demo-Modus" : "in der echten Datenwelt") + " importiert. " + (skippedCount ? skippedCount + " Kürzel ohne Zuordnung wurden ausgelassen. " : "") + (legacyImport ? "Hinweis: Die ältere Importfunktion wurde verwendet; für rückgängig machbare Importe bitte Migration 009_reversible_plan_imports.sql in Supabase ausführen. " : "Der Import ist im Zuordnungsmanager rückgängig machbar. ") + (skippedCount ? "Die offenen Kürzel kannst du später im Zuordnungsmanager ergänzen." : "Alle verwendeten Namenszuordnungen wurden gespeichert."));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Der Import ist fehlgeschlagen.");
     } finally {
