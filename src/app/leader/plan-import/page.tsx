@@ -229,6 +229,11 @@ export default function PlanImportPage() {
         legacyImport = !fallback.error;
       }
       if (importError) {
+        const duplicateMatch = importError.message?.match(/DUPLICATE_SERVICE:\\s*(.*?)\\s*\\|\\s*(.*?)\\s*\\|\\s*(.*?)\\s*\\|\\s*(.*?)\\s*\\|\\s*(.*)$/);
+        if (duplicateMatch) {
+          const [, title, date, time, person, reason] = duplicateMatch;
+          throw new Error(`Doppelter Dienst erkannt: „${title}“ am ${date} um ${time} Uhr für ${person}. Ursache: ${reason}. Es wurde nichts importiert.`);
+        }
         const diagnostic = [
           importError.message ? `Meldung: ${importError.message}` : null,
           importError.code ? `Code: ${importError.code}` : null,
