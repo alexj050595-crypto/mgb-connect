@@ -5,6 +5,7 @@ import { CalendarDays, Clock, ArrowRight } from "lucide-react";
 
 import { useServices } from "@/context/ServiceContext";
 import type { ServiceStatus as ServiceStatusType } from "@/data/services";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function ServiceCard() {
   const { myServices } = useServices();
@@ -12,9 +13,11 @@ export default function ServiceCard() {
   const nextService = [...myServices]
     .filter(
       (service) =>
-        service.status !== "completed" && service.status !== "excused"
+        service.status !== "completed" &&
+        service.status !== "excused" &&
+        getServiceStartTimestamp(service.dateISO, service.time) > Date.now()
     )
-    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))[0];
+    .sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time))[0];
 
   if (!nextService) {
     return (
