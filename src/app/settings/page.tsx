@@ -217,7 +217,19 @@ export default function SettingsPage() {
             onClick={async () => {
               setSigningOut(true);
               setSignOutError("");
-              const { error } = await createClient().auth.signOut();
+              const supabase = createClient();
+              try {
+                const registration = await navigator.serviceWorker?.getRegistration("/");
+                const subscription = await registration?.pushManager.getSubscription();
+                if (subscription && user?.id) {
+                  await supabase.from("push_subscriptions")
+                    .delete().eq("user_id", user.id).eq("endpoint", subscription.endpoint);
+                  await subscription.unsubscribe();
+                }
+              } catch {
+                // A failed push cleanup must not prevent a normal sign-out.
+              }
+              const { error } = await supabase.auth.signOut();
               if (error) {
                 setSignOutError("Abmelden war nicht möglich. Bitte versuche es erneut.");
                 setSigningOut(false);
