@@ -24,6 +24,7 @@ import Background from "@/components/layout/Background";
 import Sidebar from "@/components/layout/Sidebar";
 import Topbar from "@/components/layout/Topbar";
 import SmoothToggle from "@/components/ui/smooth-toggle";
+import PushNotificationSettings from "@/components/notifications/PushNotificationSettings";
 import { useRole } from "@/context/RoleContext";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
@@ -49,7 +50,6 @@ function ToggleRow({ title, description, value, onChange }: ToggleRowProps) {
 
 export default function SettingsPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notifications, setNotifications] = useState({ services: true, exchange: true, news: true, important: true });
   const [appearance, setAppearance] = useState({ animations: true, background: true, compact: false });
   const [privacy, setPrivacy] = useState({ profile: true, points: true, ranking: true });
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -140,13 +140,8 @@ export default function SettingsPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection icon={<Bell size={21} />} eyebrow="Benachrichtigungen" title="Benachrichtigungen" description="Wähle aus, worüber du informiert werden möchtest.">
-          <div className="space-y-3">
-            <ToggleRow title="Dienst-Erinnerungen" description="Erinnerungen an bevorstehende Dienste." value={notifications.services} onChange={() => toggle("services", setNotifications)} />
-            <ToggleRow title="Tauschbörse" description="Neue Angebote und Änderungen an deinen Angeboten." value={notifications.exchange} onChange={() => toggle("exchange", setNotifications)} />
-            <ToggleRow title="News & Ankündigungen" description="Neue Informationen aus der Gemeinschaft." value={notifications.news} onChange={() => toggle("news", setNotifications)} />
-            <ToggleRow title="Wichtige Mitteilungen" description="Wichtige organisatorische Hinweise immer anzeigen." value={notifications.important} onChange={() => toggle("important", setNotifications)} />
-          </div>
+        <SettingsSection icon={<Bell size={21} />} eyebrow="Benachrichtigungen" title="Push-Benachrichtigungen" description="Aktiviere Push auf diesem Gerät und entscheide selbst, welche Ereignisse du erhalten möchtest.">
+          <PushNotificationSettings />
         </SettingsSection>
 
         <SettingsSection icon={<Palette size={21} />} eyebrow="Darstellung" title="Erscheinungsbild" description="Das aktuelle MGB-Connect-Design bleibt bewusst dunkel und ruhig.">
