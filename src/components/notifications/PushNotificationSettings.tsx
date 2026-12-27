@@ -7,11 +7,12 @@ import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_PUSH_CONFIGURATION, mergePushConfiguration, type PushConfiguration } from "@/lib/push-notifications";
 
-function getApplicationServerKey(value: string) {
+function getApplicationServerKey(value: string): ArrayBuffer {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
   const raw = window.atob(base64);
-  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  const bytes = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  return bytes.buffer as ArrayBuffer;
 }
 
 export default function PushNotificationSettings() {
@@ -120,7 +121,8 @@ export default function PushNotificationSettings() {
         return;
       }
 
-      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const registration = await navigator.serviceWorker.ready;
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing || await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -190,7 +192,7 @@ export default function PushNotificationSettings() {
   }
 
   function toggleEvent(id: string) {
-    setPreferences((current) => ({ ...current, [id]: current[id] === false ? true : false }));
+    setPreferences((current) => ({ ...current, [id]: current[id] !== true }));
     setMessage("");
     setError("");
   }
@@ -268,7 +270,7 @@ export default function PushNotificationSettings() {
                   <p className="font-semibold text-white">{event.label}</p>
                   <p className="mt-1 text-sm leading-6 text-white/45">{event.description}</p>
                 </div>
-                <SmoothToggle checked={preferences[event.id] !== false} onChange={() => toggleEvent(event.id)} label={event.label} />
+                <SmoothToggle checked={preferences[event.id] === true} onChange={() => toggleEvent(event.id)} label={event.label} />
               </div>
             ))}
           </div>
