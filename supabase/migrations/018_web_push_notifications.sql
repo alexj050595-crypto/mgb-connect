@@ -186,7 +186,14 @@ declare
   announcement_payload jsonb;
 begin
   if not new.published then return new; end if;
-  if tg_op = 'UPDATE' and old.published = true then return new; end if;
+  if new.starts_at is not null and new.starts_at > now() then return new; end if;
+  if new.expires_at is not null and new.expires_at <= now() then return new; end if;
+  if tg_op = 'UPDATE' and old.published = true then
+    if old.starts_at is not distinct from new.starts_at
+       or (new.starts_at is not null and new.starts_at > now()) then
+      return new;
+    end if;
+  end if;
 
   announcement_payload := jsonb_build_object(
     'announcement_id', new.id, 'announcement_title', new.title
