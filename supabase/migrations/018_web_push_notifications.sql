@@ -32,6 +32,41 @@ create policy "members manage own push subscriptions"
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
 
+-- Re-claim a browser endpoint for the currently authenticated account.
+-- A browser can keep its local service-worker subscription when users switch accounts.
+create or replace function public.register_push_subscription(
+  p_endpoint text,
+  p_p256dh text,
+  p_auth text,
+  p_user_agent text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  subscription_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Anmeldung erforderlich.';
+  end if;
+  if nullif(trim(p_endpoint), '') is null
+     or nullif(trim(p_p256dh), '') is null
+     or nullif(trim(p_auth), '') is null then
+    raise exception 'Ungültige Push-Abonnementdaten.';
+  end if;
+
+  delete from public.push_subscriptions where endpoint = p_endpoint;
+  insert into public.push_subscriptions(user_id, endpoint, p256dh, auth, user_agent, updated_at)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth, p_user_agent, now())
+  returning id into subscription_id;
+  return subscription_id;
+end;
+$;
+revoke all on function public.register_push_subscription(text, text, text, text) from public;
+grant execute on function public.register_push_subscription(text, text, text, text) to authenticated;
+
 create table if not exists public.notification_queue (
   id uuid primary key default gen_random_uuid(),
   event_key text not null,
@@ -106,7 +141,7 @@ begin
   end if;
 
   if old.status is distinct from new.status and new.status = 'taken_over' then
-    recipient := coalesce(new.previous_assigned_to, old.assigned_to);
+    recipient := old.assigned_to;
     if recipient is not null and recipient is distinct from new.assigned_to then
       select display_name into person_name from public.profiles where id = new.assigned_to;
       insert into public.notification_queue(event_key, recipient_id, related_entity_id, payload, dedupe_key)
@@ -165,15 +200,15 @@ begin
       or (new.audience = 'leitung' and p.role in ('leiter', 'om', 'planschreiber', 'admin'))
     )
   loop
-    insert into public.notification_queue(event_key, recipient_id, related_entity_id, payload, dedupe_key)
-    values ('announcement_published', recipient.id, new.id, announcement_payload,
-      'announcement:' || new.id::text || ':' || recipient.id::text)
-    on conflict (dedupe_key) do nothing;
-
     if new.priority in ('important', 'urgent') then
       insert into public.notification_queue(event_key, recipient_id, related_entity_id, payload, dedupe_key)
       values ('important_announcement', recipient.id, new.id, announcement_payload,
         'important-announcement:' || new.id::text || ':' || recipient.id::text)
+      on conflict (dedupe_key) do nothing;
+    else
+      insert into public.notification_queue(event_key, recipient_id, related_entity_id, payload, dedupe_key)
+      values ('announcement_published', recipient.id, new.id, announcement_payload,
+        'announcement:' || new.id::text || ':' || recipient.id::text)
       on conflict (dedupe_key) do nothing;
     end if;
   end loop;
