@@ -83,7 +83,8 @@ create table if not exists public.notification_queue (
 create index if not exists notification_queue_pending_idx
   on public.notification_queue(status, created_at) where status = 'pending';
 alter table public.notification_queue enable row level security;
--- No authenticated-user policies: only the service role in the Edge Function may process this queue.
+-- Only the server-side service role may process the queue; authenticated clients receive no access.
+grant select, insert, update, delete on public.notification_queue to service_role;
 
 drop policy if exists "authenticated can read public push notification config" on public.system_settings;
 create policy "authenticated can read public push notification config"
