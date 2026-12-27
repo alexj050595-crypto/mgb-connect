@@ -6,6 +6,7 @@ type QueueItem = {
   event_key: string;
   recipient_id: string;
   payload: Record<string, unknown>;
+  created_at: string;
 };
 type EventConfig = {
   id: string;
@@ -89,6 +90,73 @@ Deno.serve(async (request) => {
     return Response.json({ processed: 0, message: "Push notifications are globally disabled." });
   }
 
+  // Announcements with a future starts_at value are queued only once their publication time is reached.
+  const dueAt = new Date();
+  const dueAtIso = dueAt.toISOString();
+  const { data: dueAnnouncements, error: announcementsError } = await supabase
+    .from("announcements")
+    .select("id,title,priority,audience,starts_at,expires_at")
+    .eq("published", true)
+    .not("starts_at", "is", null)
+    .lte("starts_at", dueAtIso)
+    .limit(500);
+  if (announcementsError) return new Response(announcementsError.message, { status: 500 });
+
+  const liveAnnouncements = (dueAnnouncements || []).filter((announcement) =>
+    !announcement.expires_at || new Date(announcement.expires_at).getTime() > dueAt.getTime()
+  );
+  if (liveAnnouncements.length > 0) {
+    const { data: activeProfiles, error: profilesError } = await supabase
+      .from("profiles")
+      .select("id,role")
+      .eq("active", true)
+      .limit(2000);
+    if (profilesError) return new Response(profilesError.message, { status: 500 });
+
+    const announcementRows: Array<{
+      event_key: string;
+      recipient_id: string;
+      related_entity_id: string;
+      payload: Record<string, string>;
+      dedupe_key: string;
+    }> = [];
+
+    for (const announcement of liveAnnouncements) {
+      const eventKey = ["important", "urgent"].includes(announcement.priority)
+        ? "important_announcement"
+        : "announcement_published";
+
+      for (const profile of activeProfiles || []) {
+        const audience = announcement.audience || "all";
+        const matchesAudience = audience === "all"
+          || (audience === "messdiener" && profile.role === "messdiener")
+          || (audience === "leitung" && ["leiter", "om", "planschreiber", "admin"].includes(profile.role));
+        if (!matchesAudience) continue;
+
+        announcementRows.push({
+          event_key: eventKey,
+          recipient_id: profile.id,
+          related_entity_id: announcement.id,
+          payload: {
+            announcement_id: announcement.id,
+            announcement_title: announcement.title,
+          },
+          dedupe_key: (eventKey === "important_announcement" ? "important-announcement:" : "announcement:")
+            + announcement.id + ":" + profile.id,
+        });
+      }
+    }
+
+    for (let index = 0; index < announcementRows.length; index += 500) {
+      const { error: enqueueError } = await supabase.from("notification_queue")
+        .upsert(announcementRows.slice(index, index + 500), {
+          onConflict: "dedupe_key",
+          ignoreDuplicates: true,
+        });
+      if (enqueueError) return new Response(enqueueError.message, { status: 500 });
+    }
+  }
+
   // Create due service reminders. The database dedupe key prevents a repeated cron run from sending them twice.
   const reminderConfig = configuration.events?.find((item) => item.id === "service_reminder");
   const reminderMinutes = Math.min(1440, Math.max(5, Number(reminderConfig?.reminderMinutesBefore || 60)));
@@ -118,12 +186,22 @@ Deno.serve(async (request) => {
   }
 
   const { data: pendingItems, error: queueError } = await supabase.from("notification_queue")
-    .select("id,event_key,recipient_id,payload").eq("status", "pending")
+    .select("id,event_key,recipient_id,payload,created_at").eq("status", "pending")
     .order("created_at", { ascending: true }).limit(100);
   if (queueError) return new Response(queueError.message, { status: 500 });
 
   let sent = 0, skipped = 0, failed = 0;
   for (const item of (pendingItems || []) as QueueItem[]) {
+    if (new Date(item.created_at).getTime() < Date.now() - 48 * 60 * 60 * 1000) {
+      await supabase.from("notification_queue").update({
+        status: "skipped",
+        processed_at: new Date().toISOString(),
+        last_error: "Notification expired before it could be delivered.",
+      }).eq("id", item.id);
+      skipped += 1;
+      continue;
+    }
+
     const eventConfig = configuration.events?.find((event) => event.id === item.event_key);
     if (!eventConfig || eventConfig.enabled === false) {
       await supabase.from("notification_queue").update({
