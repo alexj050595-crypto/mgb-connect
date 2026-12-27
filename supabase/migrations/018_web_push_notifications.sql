@@ -44,7 +44,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   subscription_id uuid;
 begin
@@ -63,7 +63,7 @@ begin
   returning id into subscription_id;
   return subscription_id;
 end;
-$;
+$$;
 revoke all on function public.register_push_subscription(text, text, text, text) from public;
 grant execute on function public.register_push_subscription(text, text, text, text) to authenticated;
 
