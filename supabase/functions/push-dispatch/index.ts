@@ -135,7 +135,7 @@ Deno.serve(async (request) => {
 
     const { data: preferences } = await supabase.from("member_notification_preferences")
       .select("push_enabled,event_preferences").eq("user_id", item.recipient_id).maybeSingle();
-    if (!preferences?.push_enabled || (preferences.event_preferences || {})[item.event_key] === false) {
+    if (!preferences?.push_enabled || (preferences.event_preferences || {})[item.event_key] !== true) {
       await supabase.from("notification_queue").update({
         status: "skipped", processed_at: new Date().toISOString(),
         last_error: "Recipient has not enabled this push event.",
