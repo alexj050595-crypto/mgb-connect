@@ -47,6 +47,18 @@ export default function AdminNotificationsPage() {
     [configuration.events, activeId]
   );
 
+  const previewBody = activeEvent.body.replace(/\{\{([a-z0-9_]+)\}\}/gi, (_match, key: string) => {
+    const examples: Record<string, string> = {
+      service_title: "Messdienerdienst",
+      date: "31.12.2026",
+      time: "18:30",
+      person: "Max Mustermann",
+      announcement_title: "Neue Informationen aus der Gemeinschaft",
+      location: "St. Pius Kirche",
+    };
+    return examples[key] ?? "Beispiel";
+  });
+
   useEffect(() => {
     let mounted = true;
     async function load() {
@@ -203,7 +215,7 @@ export default function AdminNotificationsPage() {
                   <input className={inputClass} value={activeEvent.tag} onChange={(event) => updateActive({ tag: event.target.value })} maxLength={60} />
                 </Field>
                 <div className="md:col-span-2">
-                  <Field label="Nachrichtentext" hint="Platzhalter: {{service_title}}, {{date}}, {{time}}, {{person}}, {{announcement_title}}.">
+                  <Field label="Nachrichtentext" hint="Platzhalter: {{service_title}}, {{date}}, {{time}}, {{person}}, {{announcement_title}}, {{location}}.">
                     <textarea className={textareaClass} value={activeEvent.body} onChange={(event) => updateActive({ body: event.target.value })} maxLength={240} />
                   </Field>
                 </div>
@@ -248,7 +260,7 @@ export default function AdminNotificationsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-white/80">MGB Connect</p><p className="text-[11px] text-white/40">Jetzt</p></div>
                     <p className="mt-1 text-sm font-bold text-white">{activeEvent.title || "Benachrichtigungstitel"}</p>
-                    <p className="mt-1 text-sm leading-5 text-white/70">{activeEvent.body || "Hier erscheint dein Nachrichtentext."}</p>
+                    <p className="mt-1 text-sm leading-5 text-white/70">{previewBody || "Hier erscheint dein Nachrichtentext."}</p>
                   </div>
                 </div>
                 {activeEvent.image && <img src={activeEvent.image} alt="" className="mt-3 max-h-40 w-full rounded-xl object-cover" />}
