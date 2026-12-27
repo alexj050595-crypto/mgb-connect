@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   History,
   Megaphone,
+  BellRing,
   UserCog,
 } from "lucide-react";
 
@@ -301,6 +302,15 @@ export const navigationItems: NavigationItem[] = [
     icon: Settings,
     title: "Systemverwaltung",
     description: "Globale Systemeinstellungen",
+    roles: ["admin"],
+    permission: "manage_system",
+  },
+
+  {
+    href: "/admin/notifications",
+    icon: BellRing,
+    title: "Push-Benachrichtigungen",
+    description: "Ereignisse und Push-Design konfigurieren",
     roles: ["admin"],
     permission: "manage_system",
   },
