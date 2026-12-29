@@ -1,3 +1,4 @@
+// Deployment trigger: ensure the push-dispatch function is deployed from this branch.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
