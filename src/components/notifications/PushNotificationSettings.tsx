@@ -101,10 +101,19 @@ export default function PushNotificationSettings() {
     setError("");
     setMessage("");
 
-    const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    let publicKey = "";
+    try {
+      const keyResponse = await fetch("/api/push/vapid-public-key", { cache: "no-store" });
+      const keyData = await keyResponse.json();
+      if (keyResponse.ok && typeof keyData.publicKey === "string") {
+        publicKey = keyData.publicKey;
+      }
+    } catch {
+      // The message below explains the missing server-side configuration.
+    }
     if (!publicKey) {
       setWorking(false);
-      setError("Der öffentliche Push-Schlüssel fehlt noch in den Vercel-Umgebungsvariablen.");
+      setError("Der öffentliche Push-Schlüssel konnte nicht geladen werden. Prüfe VAPID_PUBLIC_KEY in den Vercel-Umgebungsvariablen.");
       return;
     }
     if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
