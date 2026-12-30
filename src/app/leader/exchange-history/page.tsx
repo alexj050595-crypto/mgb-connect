@@ -24,6 +24,22 @@ type EventRow = {
   occurred_at: string;
 };
 
+const eventCategories = [
+  { id: "service", label: "Dienstverwaltung" },
+  { id: "exchange", label: "Vertretungen" },
+  { id: "member", label: "Teilnehmerstatus" },
+  { id: "attendance", label: "Anwesenheit" },
+  { id: "other", label: "Sonstiges" },
+] as const;
+
+function getEventCategory(type: string): (typeof eventCategories)[number]["id"] {
+  if (["service_created", "status_changed"].includes(type)) return "service";
+  if (["service_released", "service_taken_over", "takeover_reverted"].includes(type)) return "exchange";
+  if (["service_excused", "service_restored", "assignment_changed"].includes(type)) return "member";
+  if (type.startsWith("attendance_")) return "attendance";
+  return "other";
+}
+
 const labels: Record<string, string> = {
   service_created: "Dienst angelegt",
   service_released: "Dienst freigegeben",
@@ -41,6 +57,7 @@ export default function ExchangeHistoryPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [rows, setRows] = useState<EventRow[]>([]);
   const [search, setSearch] = useState("");
+  const [selectedEventTypes, setSelectedEventTypes] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const { hasPermission } = useRole();
@@ -65,15 +82,32 @@ export default function ExchangeHistoryPage() {
     if (canView) void load();
   }, [canView, load]);
 
+  const allEventTypes = useMemo(() => Array.from(new Set([...Object.keys(labels), ...rows.map((row) => row.event_type)])).sort((a, b) => a.localeCompare(b, "de")),
+    [rows]
+  );
+  const defaultEventTypes = useMemo(() => allEventTypes.filter((type) => type !== "service_created"), [allEventTypes]);
+  const activeEventTypes = selectedEventTypes ?? defaultEventTypes;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("de");
-    if (!query) return rows;
-    return rows.filter((row) =>
-      [row.service_title, row.service_date, row.service_time, row.event_type,
+    return rows.filter((row) => {
+      if (!activeEventTypes.includes(row.event_type)) return false;
+      if (!query) return true;
+      return [row.service_title, row.service_date, row.service_time, row.event_type,
         labels[row.event_type] ?? "", row.actor_name, row.from_name, row.to_name]
-        .join(" ").toLocaleLowerCase("de").includes(query)
-    );
-  }, [rows, search]);
+        .join(" ").toLocaleLowerCase("de").includes(query);
+    });
+  }, [rows, search, activeEventTypes]);
+
+  const setCategorySelection = (categoryId: (typeof eventCategories)[number]["id"]) => {
+    setSelectedEventTypes(allEventTypes.filter((type) => getEventCategory(type) === categoryId));
+  };
+
+  const toggleEventType = (type: string, checked: boolean) => {
+    setSelectedEventTypes((current) => {
+      const base = current ?? defaultEventTypes;
+      return checked ? [...base.filter((item) => item !== type), type] : base.filter((item) => item !== type);
+    });
+  };
 
   if (!canView) {
     return <main className="relative min-h-screen"><Background /><section className="relative z-10 flex min-h-screen items-center justify-center px-6"><div className="rounded-3xl border border-white/10 bg-white/[0.05] p-8 text-center"><h1 className="text-2xl font-bold text-white">Kein Zugriff</h1><p className="mt-2 text-sm text-white/50">Dieser Verlauf ist nur für Planschreiber und Admins freigegeben.</p><Link href="/leader" className="mt-5 inline-flex text-amber-300">Zum Leiterbereich</Link></div></section></main>;
@@ -98,6 +132,26 @@ export default function ExchangeHistoryPage() {
         {demoMode && <div className="mt-6 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-sm text-amber-200">Demo-Modus aktiv – angezeigt wird ausschließlich der Demo-Verlauf.</div>}
         <div className="mt-7 rounded-3xl border border-white/10 bg-white/[0.045] p-4">
           <div className="relative"><Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/25" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Dienst, Person oder Vorgang suchen..." className="w-full rounded-2xl border border-white/10 bg-black/10 py-3 pl-11 pr-4 text-sm text-white outline-none placeholder:text-white/25 focus:border-amber-400/25" /></div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSelectedEventTypes(null)} className="rounded-xl border border-amber-300/20 bg-amber-300/[0.08] px-3 py-2 text-xs font-semibold text-amber-100">Standardauswahl</button>
+            <button type="button" onClick={() => setSelectedEventTypes(allEventTypes)} className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-white/60 hover:bg-white/[0.08]">Alle Ereignisse</button>
+            {eventCategories.map((category) => <button key={category.id} type="button" onClick={() => setCategorySelection(category.id)} className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-white/60 hover:border-amber-300/20 hover:text-amber-100">{category.label}</button>)}
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {eventCategories.map((category) => {
+              const types = allEventTypes.filter((type) => getEventCategory(type) === category.id);
+              if (!types.length) return null;
+              return <div key={category.id} className="rounded-2xl border border-white/[0.07] bg-black/[0.08] p-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">{category.label}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {types.map((type) => <label key={type} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 py-2 text-xs text-white/65 hover:bg-white/[0.05]">
+                    <input type="checkbox" checked={activeEventTypes.includes(type)} onChange={(event) => toggleEventType(type, event.target.checked)} className="accent-amber-300" />
+                    {labels[type] ?? type}
+                  </label>)}
+                </div>
+              </div>;
+            })}
+          </div>
           <p className="mt-3 text-xs text-white/35">{filtered.length} von {rows.length} protokollierten Vorgängen</p>
         </div>
         {error && <div role="alert" className="mt-5 rounded-2xl border border-red-400/20 bg-red-400/[0.07] p-4 text-sm text-red-200">{error}</div>}
@@ -125,7 +179,7 @@ export default function ExchangeHistoryPage() {
               </article>
             );
           })}
-          {!loading && !error && filtered.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.045] p-12 text-center"><UserRound size={28} className="mx-auto text-white/20" /><h2 className="mt-4 text-lg font-bold text-white">Noch keine Vorgänge vorhanden</h2><p className="mt-2 text-sm text-white/40">Neue Freigaben, Übernahmen und Anwesenheitseinträge werden hier automatisch protokolliert.</p></div>}
+          {!loading && !error && filtered.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.045] p-12 text-center"><UserRound size={28} className="mx-auto text-white/20" /><h2 className="mt-4 text-lg font-bold text-white">{rows.length === 0 ? "Noch keine Vorgänge vorhanden" : "Keine passenden Vorgänge"}</h2><p className="mt-2 text-sm text-white/40">{rows.length === 0 ? "Neue Freigaben, Übernahmen und Anwesenheitseinträge werden hier automatisch protokolliert." : "Passe deine Suche oder die ausgewählten Ereignistypen an."}</p></div>}
         </div>
       </section>
     </main>
