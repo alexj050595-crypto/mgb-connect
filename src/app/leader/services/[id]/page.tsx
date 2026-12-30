@@ -19,6 +19,7 @@ import Topbar from "@/components/layout/Topbar";
 
 import { useRole } from "@/context/RoleContext";
 import { useServices } from "@/context/ServiceContext";
+import { isServiceUpcoming } from "@/lib/service-time";
 
 type ServiceDetailPageProps = {
   params: {
@@ -43,6 +44,7 @@ export default function ServiceDetailPage({
     useState(false);
 
   const service = getService(params.id);
+  const appointmentUpcoming = service ? isServiceUpcoming(service.dateISO, service.time) : false;
 
   /*
    * ============================================================
@@ -522,7 +524,7 @@ export default function ServiceDetailPage({
 
         {/* ABLEHNEN */}
 
-        {service.status === "taken_over" && (
+        {service.status === "taken_over" && appointmentUpcoming && (
           <div
             className="
               mt-8
