@@ -27,6 +27,7 @@ import type {
   ExcuseReason,
 } from "@/data/services";
 import { isLeaderRole } from "@/lib/permissions";
+import { isServiceUpcoming } from "@/lib/service-time";
 
 type ServicePageProps = {
   params: Promise<{
@@ -38,6 +39,8 @@ export default function ServiceDetailPage({
   params,
 }: ServicePageProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  React.useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const [excuseOpen, setExcuseOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [servingPeople, setServingPeople] = useState<Array<{ person_id: string; display_name: string; role: string }>>([]);
@@ -189,6 +192,7 @@ export default function ServiceDetailPage({
   const isTakenOver = status === "taken_over";
   const isExcused = status === "excused";
   const isCompleted = status === "completed";
+  const appointmentUpcoming = isServiceUpcoming(service.dateISO, service.time, now);
 
   const handleExcuseConfirm = (
     reason: ExcuseReason
@@ -361,8 +365,10 @@ export default function ServiceDetailPage({
             takenBy={service.takenBy}
           />
 
+          {!appointmentUpcoming && <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p className="font-semibold text-white/75">Termin vorbei</p><p className="mt-1 text-sm leading-6 text-white/45">Dieser Dienst wird nicht mehr als aktuell geführt. Sein Verlauf und Status bleiben weiterhin einsehbar.</p></div>}
+
           <div className="mt-10">
-            {isScheduled && (
+            {isScheduled && appointmentUpcoming && (
               <div className="grid gap-4 md:grid-cols-2">
                 <button
                   type="button"
@@ -443,7 +449,7 @@ export default function ServiceDetailPage({
               </div>
             )}
 
-            {isExchangeRequested && (
+            {isExchangeRequested && appointmentUpcoming && (
               <ExchangeRequestedPanel />
             )}
 

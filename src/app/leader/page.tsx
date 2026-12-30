@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -11,6 +11,7 @@ import {
   ClipboardList,
   FileText,
   Users,
+  History,
 } from "lucide-react";
 
 import Background from "@/components/layout/Background";
@@ -19,6 +20,7 @@ import Topbar from "@/components/layout/Topbar";
 
 import { useRole } from "@/context/RoleContext";
 import { useServices } from "@/context/ServiceContext";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function LeaderDashboard() {
   const {
@@ -32,6 +34,12 @@ export default function LeaderDashboard() {
 
   const [sidebarOpen, setSidebarOpen] =
     useState(false);
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   /*
    * ============================================================
@@ -50,6 +58,9 @@ export default function LeaderDashboard() {
 
   const canConfirmRequests =
     hasPermission("confirm_requests");
+
+  const canViewExchangeHistory =
+    hasPermission("view_exchange_history");
 
   /*
    * ============================================================
@@ -70,9 +81,10 @@ export default function LeaderDashboard() {
   const takeoverRequests = useMemo(() => {
     return services.filter(
       (service) =>
-        service.status === "taken_over"
+        service.status === "taken_over" &&
+        getServiceStartTimestamp(service.dateISO, service.time) > now
     );
-  }, [services]);
+  }, [services, now]);
 
   /*
    * ============================================================
@@ -399,6 +411,15 @@ export default function LeaderDashboard() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
+
+            {canViewExchangeHistory && (
+              <LeaderAction
+                href="/leader/exchange-history"
+                icon={History}
+                title="Tauschverlauf"
+                description="Freigaben, Übernahmen und Anwesenheit chronologisch nachvollziehen."
+              />
+            )}
 
             {/* ==================================================
                 MESSDIENERPLAN

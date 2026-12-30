@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 
 interface SmoothToggleProps {
   checked: boolean;
-  onChange: () => void;
+  onChange: (value: boolean) => void;
   label?: string;
   disabled?: boolean;
 }
@@ -22,7 +22,7 @@ export default function SmoothToggle({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      onClick={onChange}
+      onClick={() => onChange(!checked)}
       whileTap={disabled ? undefined : { scale: 0.96 }}
       className="relative h-8 w-[54px] shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 disabled:cursor-not-allowed disabled:opacity-60"
       animate={{

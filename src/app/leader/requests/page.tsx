@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -19,6 +19,7 @@ import Topbar from "@/components/layout/Topbar";
 
 import { useRole } from "@/context/RoleContext";
 import { useServices } from "@/context/ServiceContext";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function LeaderRequestsPage() {
   const { hasPermission } = useRole();
@@ -29,6 +30,8 @@ export default function LeaderRequestsPage() {
   } = useServices();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
 
   /*
    * ============================================================
@@ -57,9 +60,9 @@ export default function LeaderRequestsPage() {
     () =>
       services.filter(
         (service) =>
-          service.status === "taken_over"
+          service.status === "taken_over" && getServiceStartTimestamp(service.dateISO, service.time) > now
       ),
-    [services]
+    [services, now]
   );
 
   /*

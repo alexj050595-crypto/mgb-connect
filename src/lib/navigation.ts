@@ -11,7 +11,9 @@ import {
   Users,
   BarChart3,
   CheckCircle2,
+  History,
   Megaphone,
+  BellRing,
   UserCog,
 } from "lucide-react";
 
@@ -161,6 +163,15 @@ export const navigationItems: NavigationItem[] = [
   },
 
   {
+    href: "/leader/exchange-history",
+    icon: History,
+    title: "Tauschverlauf",
+    description: "Freigaben, Übernahmen und Anwesenheit lückenlos nachvollziehen",
+    roles: ["planschreiber", "admin"],
+    permission: "view_exchange_history",
+  },
+
+  {
     href: "/leader/attendance",
     icon: ClipboardCheck,
     title: "Anwesenheit",
@@ -291,6 +302,15 @@ export const navigationItems: NavigationItem[] = [
     icon: Settings,
     title: "Systemverwaltung",
     description: "Globale Systemeinstellungen",
+    roles: ["admin"],
+    permission: "manage_system",
+  },
+
+  {
+    href: "/admin/notifications",
+    icon: BellRing,
+    title: "Push-Benachrichtigungen",
+    description: "Ereignisse und Push-Design konfigurieren",
     roles: ["admin"],
     permission: "manage_system",
   },

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useServices } from "@/context/ServiceContext";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function ExchangeCard() {
   const { services } = useServices();
@@ -22,9 +23,12 @@ export default function ExchangeCard() {
    * initiale Struktur.
    */
   const [mounted, setMounted] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     setMounted(true);
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   /*
@@ -56,7 +60,8 @@ export default function ExchangeCard() {
    */
   const openServices = services.filter(
     (service) =>
-      service.status === "exchange_requested"
+      service.status === "exchange_requested" &&
+      getServiceStartTimestamp(service.dateISO, service.time) > now
   );
 
   const openCount = openServices.length;

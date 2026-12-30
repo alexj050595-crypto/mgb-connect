@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -20,11 +20,14 @@ import { useServices } from "@/context/ServiceContext";
 import { useAuth } from "@/context/AuthContext";
 import { useDemoMode } from "@/context/DemoModeContext";
 import type { Service } from "@/data/services";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function ExchangePage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [takeoverOpen, setTakeoverOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const { services, takeService } = useServices();
   const { user } = useAuth();
   const { enabled: demoMode } = useDemoMode();
@@ -33,9 +36,10 @@ export default function ExchangePage() {
     return services.filter(
       (service) =>
         service.status === "exchange_requested" &&
+        getServiceStartTimestamp(service.dateISO, service.time) > now &&
         (demoMode || service.assignedTo !== user?.id)
     );
-  }, [services, user?.id, demoMode]);
+  }, [services, user?.id, demoMode, now]);
 
   const handleTakeService = (id: string) => {
     setSelectedServiceId(id);

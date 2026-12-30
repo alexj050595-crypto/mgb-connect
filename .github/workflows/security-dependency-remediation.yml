@@ -1,0 +1,77 @@
+name: Remediate audited dependency vulnerabilities
+
+on:
+  push:
+    branches:
+      - feature/service-history-and-import-fix
+    paths:
+      - "package.json"
+      - ".github/workflows/security-dependency-remediation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  remediate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/service-history-and-import-fix
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate lockfile for direct dependency updates
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+
+      - name: Apply non-breaking security fixes only
+        run: npm audit fix --ignore-scripts
+
+      - name: Install exact audited dependency tree
+        run: npm ci --ignore-scripts --no-audit
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Verify that all known advisories are resolved
+        run: |
+          npm audit --json > npm-audit-final.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit-final.json", "utf8"));
+          const totals = report.metadata?.vulnerabilities ?? {};
+          console.log("FINAL NPM AUDIT:", JSON.stringify(totals));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              nodes: item.nodes,
+            }));
+          }
+          if ((totals.total ?? 0) > 0) {
+            console.error("Remaining dependency advisories must be reviewed before release.");
+            process.exit(1);
+          }
+          NODE
+
+      - name: Commit verified lockfile updates
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "fix(deps): apply audited dependency security updates"
+            git pull --rebase origin feature/service-history-and-import-fix
+            git push origin HEAD:feature/service-history-and-import-fix
+          fi

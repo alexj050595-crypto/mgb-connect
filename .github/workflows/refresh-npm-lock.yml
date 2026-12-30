@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/mgb-plan-format-v1
+      - feature/service-history-and-import-fix
     paths:
       - package.json
       - .github/workflows/refresh-npm-lock.yml
@@ -14,28 +15,60 @@ permissions:
 jobs:
   lockfile:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feature/mgb-plan-format-v1
+          ref: ${{ github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
       - name: Regenerate lockfile
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Install dependencies
-        run: npm ci
+        run: npm install --package-lock-only --ignore-scripts --no-audit --fetch-timeout=15000 --fetch-retries=0
+
+      - name: Apply non-breaking dependency security fixes
+        run: npm audit fix --ignore-scripts --fetch-timeout=15000 --fetch-retries=0
+
+      - name: Install exact lockfile tree
+        run: npm ci --ignore-scripts --no-audit
+
       - name: TypeScript validation
         run: npm run typecheck
-      - name: Commit lockfile
+
+      - name: Require a clean dependency audit
         run: |
-          if ! git diff --quiet -- package-lock.json; then
+          npm audit --json --fetch-timeout=15000 --fetch-retries=0 > npm-audit-final.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit-final.json", "utf8"));
+          const totals = report.metadata?.vulnerabilities ?? {};
+          console.log("FINAL NPM AUDIT:", JSON.stringify(totals));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              nodes: item.nodes,
+            }));
+          }
+          if ((totals.total ?? 0) > 0) {
+            console.error("Remaining advisories must be reviewed before the lockfile is committed.");
+            process.exit(1);
+          }
+          NODE
+
+      - name: Commit verified lockfile
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "chore: refresh npm lockfile"
-            git pull --rebase origin feature/mgb-plan-format-v1
-            git push
+            git add package.json package-lock.json
+            git commit -m "fix(deps): apply audited dependency security updates"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin HEAD:"${GITHUB_REF_NAME}"
           fi

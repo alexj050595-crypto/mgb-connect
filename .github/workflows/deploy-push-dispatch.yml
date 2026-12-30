@@ -1,6 +1,12 @@
 name: Deploy push notification dispatcher
 
 on:
+  push:
+    branches:
+      - feature/service-history-and-import-fix
+    paths:
+      - "supabase/functions/push-dispatch/**"
+      - ".github/workflows/deploy-push-dispatch.yml"
   workflow_dispatch:
 
 jobs:

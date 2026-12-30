@@ -9,6 +9,7 @@ import Topbar from "@/components/layout/Topbar";
 import { useServices } from "@/context/ServiceContext";
 import { useRole } from "@/context/RoleContext";
 import { useAuth } from "@/context/AuthContext";
+import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function ProfilePage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -18,7 +19,7 @@ export default function ProfilePage() {
 
   const completedServices = useMemo(() => myServices.filter((service) => service.status === "completed"), [myServices]);
   const totalPoints = useMemo(() => completedServices.reduce((total, service) => total + service.points, 0), [completedServices]);
-  const upcomingServices = useMemo(() => myServices.filter((service) => service.status !== "completed" && service.status !== "excused").length, [myServices]);
+  const upcomingServices = useMemo(() => myServices.filter((service) => service.status !== "completed" && service.status !== "excused" && getServiceStartTimestamp(service.dateISO, service.time) > Date.now()).length, [myServices]);
   const displayName = profile?.display_name?.trim() || user?.email?.split("@")[0] || "Mein Profil";
 
   return <main className="relative min-h-screen overflow-hidden"><Background /><div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-32 bg-gradient-to-b from-[#050505] via-[#050505]/92 to-transparent" /><Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} /><Topbar sidebarOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />

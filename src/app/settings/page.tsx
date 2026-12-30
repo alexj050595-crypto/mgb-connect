@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type ReactNode, type Dispatch, type SetStateAction, type FormEvent } from "react";
+import { useEffect, useState, type ReactNode, type Dispatch, type SetStateAction, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bell,
   CalendarDays,
+  Clock3,
   ChevronRight,
   CircleUserRound,
   Eye,
@@ -23,6 +24,7 @@ import Background from "@/components/layout/Background";
 import Sidebar from "@/components/layout/Sidebar";
 import Topbar from "@/components/layout/Topbar";
 import SmoothToggle from "@/components/ui/smooth-toggle";
+import PushNotificationSettings from "@/components/notifications/PushNotificationSettings";
 import { useRole } from "@/context/RoleContext";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
@@ -48,7 +50,6 @@ function ToggleRow({ title, description, value, onChange }: ToggleRowProps) {
 
 export default function SettingsPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notifications, setNotifications] = useState({ services: true, exchange: true, news: true, important: true });
   const [appearance, setAppearance] = useState({ animations: true, background: true, compact: false });
   const [privacy, setPrivacy] = useState({ profile: true, points: true, ranking: true });
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -57,10 +58,51 @@ export default function SettingsPage() {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
+  const [serviceHideAfterMinutes, setServiceHideAfterMinutes] = useState(60);
+  const [servicePreferenceLoading, setServicePreferenceLoading] = useState(true);
+  const [servicePreferenceSaving, setServicePreferenceSaving] = useState(false);
+  const [servicePreferenceError, setServicePreferenceError] = useState("");
 
   const displayName = profile?.display_name?.trim() || user?.email?.split("@")[0] || "Mein Konto";
   const email = user?.email || "Nicht verfügbar";
   const accountStatus = profile?.active === false ? "Inaktiv" : "Aktiv";
+
+  useEffect(() => {
+    if (!user?.id) {
+      setServicePreferenceLoading(false);
+      return;
+    }
+    let active = true;
+    void createClient()
+      .from("member_preferences")
+      .select("service_hide_after_minutes")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setServicePreferenceError("Die Einstellung konnte nicht geladen werden. Bitte prüfe, ob die Datenbankmigration 015 angewendet wurde.");
+        } else if (data?.service_hide_after_minutes !== undefined && data?.service_hide_after_minutes !== null) {
+          setServiceHideAfterMinutes(Number(data.service_hide_after_minutes));
+        }
+        setServicePreferenceLoading(false);
+      });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  async function saveServiceHideAfter(minutes: number) {
+    if (!user?.id) return;
+    setServiceHideAfterMinutes(minutes);
+    setServicePreferenceSaving(true);
+    setServicePreferenceError("");
+    const { error } = await createClient().from("member_preferences").upsert({
+      user_id: user.id,
+      service_hide_after_minutes: minutes,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) setServicePreferenceError("Die Einstellung konnte nicht gespeichert werden. Bitte prüfe, ob die Datenbankmigration 015 angewendet wurde.");
+    setServicePreferenceSaving(false);
+  }
 
   const toggle = <T extends Record<string, boolean>>(
     key: keyof T,
@@ -98,13 +140,8 @@ export default function SettingsPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection icon={<Bell size={21} />} eyebrow="Benachrichtigungen" title="Benachrichtigungen" description="Wähle aus, worüber du informiert werden möchtest.">
-          <div className="space-y-3">
-            <ToggleRow title="Dienst-Erinnerungen" description="Erinnerungen an bevorstehende Dienste." value={notifications.services} onChange={() => toggle("services", setNotifications)} />
-            <ToggleRow title="Tauschbörse" description="Neue Angebote und Änderungen an deinen Angeboten." value={notifications.exchange} onChange={() => toggle("exchange", setNotifications)} />
-            <ToggleRow title="News & Ankündigungen" description="Neue Informationen aus der Gemeinschaft." value={notifications.news} onChange={() => toggle("news", setNotifications)} />
-            <ToggleRow title="Wichtige Mitteilungen" description="Wichtige organisatorische Hinweise immer anzeigen." value={notifications.important} onChange={() => toggle("important", setNotifications)} />
-          </div>
+        <SettingsSection icon={<Bell size={21} />} eyebrow="Benachrichtigungen" title="Push-Benachrichtigungen" description="Aktiviere Push auf diesem Gerät und entscheide selbst, welche Ereignisse du erhalten möchtest.">
+          <PushNotificationSettings />
         </SettingsSection>
 
         <SettingsSection icon={<Palette size={21} />} eyebrow="Darstellung" title="Erscheinungsbild" description="Das aktuelle MGB-Connect-Design bleibt bewusst dunkel und ruhig.">
@@ -113,6 +150,23 @@ export default function SettingsPage() {
             <ToggleRow title="Animationen" description="Sanfte Bewegungen und Übergänge verwenden." value={appearance.animations} onChange={() => toggle("animations", setAppearance)} />
             <ToggleRow title="Hintergrund-Effekt" description="Den animierten Amber-Hintergrund anzeigen." value={appearance.background} onChange={() => toggle("background", setAppearance)} />
             <ToggleRow title="Kompakte Darstellung" description="Listen und Karten etwas platzsparender darstellen." value={appearance.compact} onChange={() => toggle("compact", setAppearance)} />
+          </div>
+        </SettingsSection>
+
+        <SettingsSection icon={<Clock3 size={21} />} eyebrow="Meine Dienste" title="Vergangene Dienste" description="Lege fest, wie lange vergangene Dienste in deinem persönlichen Verlauf sichtbar bleiben. Kommende Dienste bleiben bis zum geplanten Termin in der aktuellen Übersicht.">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <label htmlFor="service-hide-after" className="block font-semibold text-white">Wie lange vergangene Dienste im Verlauf anzeigen?</label>
+            <p className="mt-1 text-sm leading-6 text-white/45">Die Aufbewahrungszeit beginnt mit der eingetragenen Termin-Uhrzeit. Sobald der Termin vorbei ist, wechselt er in deinen Verlauf.</p>
+            <select id="service-hide-after" value={serviceHideAfterMinutes} disabled={servicePreferenceLoading || servicePreferenceSaving} onChange={(event) => void saveServiceHideAfter(Number(event.target.value))} className="mt-4 h-12 w-full max-w-sm rounded-xl border border-white/10 bg-[#111] px-4 text-sm text-white outline-none focus:border-amber-300/40 disabled:opacity-50">
+              <option value={0}>Sofort ausblenden</option>
+              <option value={30}>Nach 30 Minuten</option>
+              <option value={60}>Nach 1 Stunde (Standard)</option>
+              <option value={120}>Nach 2 Stunden</option>
+              <option value={240}>Nach 4 Stunden</option>
+              <option value={1440}>Nach 24 Stunden</option>
+            </select>
+            <p className="mt-3 text-xs text-white/35">{servicePreferenceLoading ? "Einstellung wird geladen…" : servicePreferenceSaving ? "Wird gespeichert…" : "Die Einstellung wird für dein Konto gespeichert."}</p>
+            {servicePreferenceError && <p role="alert" className="mt-3 text-sm text-red-300">{servicePreferenceError}</p>}
           </div>
         </SettingsSection>
 
@@ -163,7 +217,19 @@ export default function SettingsPage() {
             onClick={async () => {
               setSigningOut(true);
               setSignOutError("");
-              const { error } = await createClient().auth.signOut();
+              const supabase = createClient();
+              try {
+                const registration = await navigator.serviceWorker?.getRegistration("/");
+                const subscription = await registration?.pushManager.getSubscription();
+                if (subscription && user?.id) {
+                  await supabase.from("push_subscriptions")
+                    .delete().eq("user_id", user.id).eq("endpoint", subscription.endpoint);
+                  await subscription.unsubscribe();
+                }
+              } catch {
+                // A failed push cleanup must not prevent a normal sign-out.
+              }
+              const { error } = await supabase.auth.signOut();
               if (error) {
                 setSignOutError("Abmelden war nicht möglich. Bitte versuche es erneut.");
                 setSigningOut(false);

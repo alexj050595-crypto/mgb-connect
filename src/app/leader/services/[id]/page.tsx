@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import Topbar from "@/components/layout/Topbar";
 
 import { useRole } from "@/context/RoleContext";
 import { useServices } from "@/context/ServiceContext";
+import { isServiceUpcoming } from "@/lib/service-time";
 
 type ServiceDetailPageProps = {
   params: {
@@ -38,11 +39,14 @@ export default function ServiceDetailPage({
 
   const [sidebarOpen, setSidebarOpen] =
     useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
 
   const [processing, setProcessing] =
     useState(false);
 
   const service = getService(params.id);
+  const appointmentUpcoming = service ? isServiceUpcoming(service.dateISO, service.time, now) : false;
 
   /*
    * ============================================================
@@ -522,7 +526,7 @@ export default function ServiceDetailPage({
 
         {/* ABLEHNEN */}
 
-        {service.status === "taken_over" && (
+        {service.status === "taken_over" && appointmentUpcoming && (
           <div
             className="
               mt-8
