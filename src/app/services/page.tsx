@@ -34,7 +34,6 @@ export default function ServicesPage() {
   }, [user?.id]);
 
   const sortedServices = useMemo(() => [...myServices].sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time)), [myServices]);
-  const cutoff = now - hideAfterMinutes * 60_000;
   const upcomingServices = useMemo(() => sortedServices.filter((service) => isServiceUpcoming(service.dateISO, service.time, now)), [sortedServices, now]);
   const nextService = upcomingServices[0];
 
