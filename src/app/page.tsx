@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import Background from "@/components/layout/Background";
@@ -21,6 +21,8 @@ import { getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const { services, myServices } = useServices();
   const { profile, user } = useAuth();
 
@@ -35,14 +37,14 @@ export default function Home() {
         (service) =>
           service.status !== "completed" &&
           service.status !== "excused" &&
-          getServiceStartTimestamp(service.dateISO, service.time) > Date.now()
+          getServiceStartTimestamp(service.dateISO, service.time) > now
       )
       .sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time))[0];
-  }, [myServices]);
+  }, [myServices, now]);
 
   const openExchangeCount = useMemo(
-    () => services.filter((service) => service.status === "exchange_requested").length,
-    [services]
+    () => services.filter((service) => service.status === "exchange_requested" && getServiceStartTimestamp(service.dateISO, service.time) > now).length,
+    [services, now]
   );
 
   return (
@@ -101,7 +103,7 @@ export default function Home() {
             </div>
             <Link href="/services" className="flex shrink-0 items-center gap-2 text-xs text-white/40 transition hover:text-amber-300 sm:text-sm">
               <RefreshCcw size={15} />
-              <span>{myServices.filter((service) => service.status !== "completed" && service.status !== "excused" && getServiceStartTimestamp(service.dateISO, service.time) > Date.now()).length} kommende Dienste</span>
+              <span>{myServices.filter((service) => service.status !== "completed" && service.status !== "excused" && getServiceStartTimestamp(service.dateISO, service.time) > now).length} kommende Dienste</span>
             </Link>
           </div>
 
