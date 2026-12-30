@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -17,12 +17,33 @@ import Topbar from "@/components/layout/Topbar";
 
 import { useRole } from "@/context/RoleContext";
 import { useServices } from "@/context/ServiceContext";
+import { createClient } from "@/lib/supabase/client";
+import { DEFAULT_MANAGEMENT_RETENTION_DAYS, getServiceStartTimestamp } from "@/lib/service-time";
 
 export default function LeaderServicesPage() {
   const { hasPermission, isAdmin } = useRole();
   const { services } = useServices();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [historyView, setHistoryView] = useState<"current" | "archive">("current");
+  const [managementRetentionDays, setManagementRetentionDays] = useState(DEFAULT_MANAGEMENT_RETENTION_DAYS);
+  const [now, setNow] = useState(() => Date.now());
+  const supabase = useMemo(() => createClient(), []);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.from("system_settings").select("value").eq("key", "service_history").maybeSingle().then(({ data }) => {
+      if (!active || !data?.value || typeof data.value !== "object") return;
+      const value = data.value as { managementRetentionDays?: number };
+      if (Number.isFinite(value.managementRetentionDays)) setManagementRetentionDays(Number(value.managementRetentionDays));
+    });
+    return () => { active = false; };
+  }, [supabase]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   /*
    * ============================================================
@@ -46,22 +67,28 @@ export default function LeaderServicesPage() {
 
   const scheduledServices = useMemo(() => {
     return services.filter(
-      (service) => service.status === "scheduled"
+      (service) => service.status === "scheduled" && getServiceStartTimestamp(service.dateISO, service.time) > now
     );
-  }, [services]);
+  }, [services, now]);
 
   const exchangeRequests = useMemo(() => {
     return services.filter(
-      (service) =>
-        service.status === "exchange_requested"
+      (service) => service.status === "exchange_requested" && getServiceStartTimestamp(service.dateISO, service.time) > now
     );
-  }, [services]);
+  }, [services, now]);
 
   const completedServices = useMemo(() => {
     return services.filter(
       (service) => service.status === "completed"
     );
   }, [services]);
+
+  const currentServices = useMemo(() => services.filter((service) => getServiceStartTimestamp(service.dateISO, service.time) > now), [services, now]);
+  const archiveServices = useMemo(() => services.filter((service) => {
+    const start = getServiceStartTimestamp(service.dateISO, service.time);
+    return start <= now && start >= now - managementRetentionDays * 24 * 60 * 60_000;
+  }), [services, now, managementRetentionDays]);
+  const visibleServices = historyView === "current" ? currentServices : archiveServices;
 
   /*
    * ============================================================
@@ -446,8 +473,13 @@ export default function LeaderServicesPage() {
             </p>
           </div>
 
+          <div className="mb-5 flex w-fit flex-wrap gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-1.5">
+            <button type="button" onClick={() => setHistoryView("current")} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${historyView === "current" ? "bg-amber-300/15 text-amber-100" : "text-white/45 hover:text-white"}`}>Aktuell <span className="ml-1 text-xs opacity-60">{currentServices.length}</span></button>
+            <button type="button" onClick={() => setHistoryView("archive")} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${historyView === "archive" ? "bg-amber-300/15 text-amber-100" : "text-white/45 hover:text-white"}`}>Vergangene Dienste <span className="ml-1 text-xs opacity-60">{archiveServices.length}</span></button>
+          </div>
+          <p className="mb-4 text-xs text-white/35">{historyView === "current" ? "Alle Termine, deren geplante Uhrzeit noch nicht erreicht ist." : `Vergangene Termine innerhalb der letzten ${managementRetentionDays} Tage.`}</p>
           <div className="space-y-3">
-            {services.map((service) => (
+            {visibleServices.map((service) => (
               <Link
                 key={service.id}
                 href={`/services/${service.id}`}
@@ -547,6 +579,7 @@ export default function LeaderServicesPage() {
                 </div>
               </Link>
             ))}
+            {visibleServices.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.045] p-10 text-center"><h3 className="text-lg font-bold text-white">{historyView === "current" ? "Keine aktuellen Dienste" : "Keine vergangenen Dienste"}</h3><p className="mt-2 text-sm text-white/40">{historyView === "current" ? "Es gibt keine Termine, die noch bevorstehen." : "Im eingestellten Zeitraum liegen keine vergangenen Termine."}</p></div>}
           </div>
         </section>
 
