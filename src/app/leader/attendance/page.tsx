@@ -223,7 +223,7 @@ export default function LeaderAttendancePage() {
           <div className="mt-8">
             <div className="mb-5 flex flex-col gap-4">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div><h2 className="text-xl font-bold text-white">{activeView === "current" ? "Aktuelle Anwesenheit" : "Anwesenheitsarchiv"}</h2><p className="mt-1 text-sm text-white/40">{activeView === "current" ? "Termine der letzten {managementRetentionDays} Tage – ältere Termine findest du im Archiv." : "Termine, die älter als {managementRetentionDays} Tage sind, bleiben hier dauerhaft abrufbar."}</p></div>
+                <div><h2 className="text-xl font-bold text-white">{activeView === "current" ? "Aktuelle Anwesenheit" : "Anwesenheitsarchiv"}</h2><p className="mt-1 text-sm text-white/40">{activeView === "current" ? `Termine der letzten ${managementRetentionDays} Tage – ältere Termine findest du im Archiv.` : `Termine, die älter als ${managementRetentionDays} Tage sind, bleiben hier dauerhaft abrufbar.`}</p></div>
                 <div className="relative w-full sm:max-w-sm">
                 <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/25" />
                 <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Dienst oder Messdiener suchen..." className="w-full rounded-2xl border border-white/10 bg-white/[0.045] py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-amber-300/30 focus:bg-white/[0.065]" />
@@ -239,7 +239,7 @@ export default function LeaderAttendancePage() {
                 {filteredGroups.map((group) => <ServiceCard key={group.key} group={group} onClick={() => { setSelectedKey(group.key); setNotice(""); }} />)}
               </div>
             )}
-            {!loading && filteredGroups.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-12 text-center"><CalendarCheck size={30} className="mx-auto text-white/20" /><h2 className="mt-4 text-lg font-bold text-white">{activeView === "current" ? "Keine aktuellen Dienste" : "Das Archiv ist noch leer"}</h2><p className="mt-2 text-sm text-white/40">{search ? "Passe deine Suche an." : activeView === "current" ? "Termine der letzten {managementRetentionDays} Tage erscheinen hier." : "Ältere Termine werden hier automatisch gesammelt."}</p></div>}
+            {!loading && filteredGroups.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-12 text-center"><CalendarCheck size={30} className="mx-auto text-white/20" /><h2 className="mt-4 text-lg font-bold text-white">{activeView === "current" ? "Keine aktuellen Dienste" : "Das Archiv ist noch leer"}</h2><p className="mt-2 text-sm text-white/40">{search ? "Passe deine Suche an." : activeView === "current" ? `Termine der letzten ${managementRetentionDays} Tage erscheinen hier.` : "Ältere Termine werden hier automatisch gesammelt."}</p></div>}
           </div>
         )}
         <p className="mt-8 text-xs leading-5 text-white/30">Die Anwesenheit wird getrennt vom Dienststatus gespeichert. Eine Übernahme oder Abmeldung wird dadurch nicht überschrieben.</p>
