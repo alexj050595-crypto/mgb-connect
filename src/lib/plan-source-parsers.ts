@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { readSheet } from "read-excel-file/browser";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import {
   DEFAULT_PLAN_SERVICE_TITLE,
@@ -19,6 +19,31 @@ const NAME_GLOBAL_RE = /[\p{L}][\p{L}'’-]*\s+[\p{L}]{1,3}\.?/gu;
 
 function clean(value: unknown): string {
   return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+function cleanExcelCell(value: unknown, columnIndex: number): string {
+  if (value instanceof Date && Number.isFinite(value.getTime())) {
+    if (columnIndex === 1) {
+      const day = String(value.getUTCDate()).padStart(2, "0");
+      const month = String(value.getUTCMonth() + 1).padStart(2, "0");
+      return day + "." + month + "." + value.getUTCFullYear();
+    }
+    if (columnIndex === 2) {
+      const hours = String(value.getUTCHours()).padStart(2, "0");
+      const minutes = String(value.getUTCMinutes()).padStart(2, "0");
+      return hours + ":" + minutes;
+    }
+  }
+
+  // Some spreadsheets store a time as a fractional day without a date format.
+  if (columnIndex === 2 && typeof value === "number" && value >= 0 && value < 1) {
+    const totalMinutes = Math.round(value * 24 * 60) % (24 * 60);
+    const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+    const minutes = String(totalMinutes % 60).padStart(2, "0");
+    return hours + ":" + minutes;
+  }
+
+  return clean(value);
 }
 function unique(values: string[]): string[] {
   return [...new Set(values.map(clean).filter(Boolean))];
@@ -55,15 +80,13 @@ function buildPlan(fileName: string, sourceFormat: "pdf" | "xlsx", appointments:
 
 /** Parses the known MGB spreadsheet layout: date/time in A:C, names in D:G. */
 export async function parseXlsxPlan(file: File): Promise<ParseResult> {
-  const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) throw new Error("Die Excel-Datei enthält kein Tabellenblatt.");
-  const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, raw: false, defval: "" }) as unknown[][];
+  const rows = await readSheet(file, { worker: false });
+  if (!rows.length) throw new Error("Die Excel-Datei enthält keine auslesbaren Zeilen.");
   const appointments: MgbPlanAppointment[] = [];
   let current: MgbPlanAppointment | null = null;
 
   for (const row of rows) {
-    const cells = Array.from({ length: 7 }, (_, index) => clean(row[index]));
+    const cells = Array.from({ length: 7 }, (_, index) => cleanExcelCell(row[index], index));
     const dateISO = /^\s*\d{1,2}\.\d{1,2}\.\d{4}\s*$/.test(cells[1]) ? toISO(cells[1]) : null;
     const time = /^\s*(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\s*$/.test(cells[2]) ? normalizeTime(cells[2]) : null;
     const rowNotes = cells.slice(0, 3).filter((cell, index) => cell && !(index === 0 && isWeekday(cell)) && !(index === 1 && /^\s*\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s*$/.test(cell)) && !(index === 2 && /^\s*(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?\\s*$/.test(cell)));
