@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -39,12 +39,14 @@ export default function ServiceDetailPage({
 
   const [sidebarOpen, setSidebarOpen] =
     useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
 
   const [processing, setProcessing] =
     useState(false);
 
   const service = getService(params.id);
-  const appointmentUpcoming = service ? isServiceUpcoming(service.dateISO, service.time) : false;
+  const appointmentUpcoming = service ? isServiceUpcoming(service.dateISO, service.time, now) : false;
 
   /*
    * ============================================================
