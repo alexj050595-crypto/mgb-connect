@@ -39,6 +39,8 @@ export default function ServiceDetailPage({
   params,
 }: ServicePageProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  React.useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const [excuseOpen, setExcuseOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [servingPeople, setServingPeople] = useState<Array<{ person_id: string; display_name: string; role: string }>>([]);
@@ -190,7 +192,7 @@ export default function ServiceDetailPage({
   const isTakenOver = status === "taken_over";
   const isExcused = status === "excused";
   const isCompleted = status === "completed";
-  const appointmentUpcoming = isServiceUpcoming(service.dateISO, service.time);
+  const appointmentUpcoming = isServiceUpcoming(service.dateISO, service.time, now);
 
   const handleExcuseConfirm = (
     reason: ExcuseReason
