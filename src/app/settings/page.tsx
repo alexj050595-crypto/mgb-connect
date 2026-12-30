@@ -153,12 +153,12 @@ export default function SettingsPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection icon={<Clock3 size={21} />} eyebrow="Meine Dienste" title="Vergangene Dienste" description="Lege fest, wann ein Dienst nach seiner geplanten Startzeit aus der Übersicht der kommenden Dienste verschwindet. Er bleibt anschließend im Verlauf erhalten.">
+        <SettingsSection icon={<Clock3 size={21} />} eyebrow="Meine Dienste" title="Vergangene Dienste" description="Lege fest, wie lange vergangene Dienste in deinem persönlichen Verlauf sichtbar bleiben. Kommende Dienste bleiben bis zum geplanten Termin in der aktuellen Übersicht.">
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-            <label htmlFor="service-hide-after" className="block font-semibold text-white">Nach welcher Zeit aus „Meine Dienste“ ausblenden?</label>
-            <p className="mt-1 text-sm leading-6 text-white/45">Die Zeit wird ab der eingetragenen Anfangszeit des Dienstes gerechnet. Abgeschlossene Dienste erscheinen sofort im Verlauf.</p>
+            <label htmlFor="service-hide-after" className="block font-semibold text-white">Wie lange vergangene Dienste im Verlauf anzeigen?</label>
+            <p className="mt-1 text-sm leading-6 text-white/45">Die Aufbewahrungszeit beginnt mit der eingetragenen Termin-Uhrzeit. Sobald der Termin vorbei ist, wechselt er in deinen Verlauf.</p>
             <select id="service-hide-after" value={serviceHideAfterMinutes} disabled={servicePreferenceLoading || servicePreferenceSaving} onChange={(event) => void saveServiceHideAfter(Number(event.target.value))} className="mt-4 h-12 w-full max-w-sm rounded-xl border border-white/10 bg-[#111] px-4 text-sm text-white outline-none focus:border-amber-300/40 disabled:opacity-50">
-              <option value={0}>Sofort nach Beginn</option>
+              <option value={0}>Sofort ausblenden</option>
               <option value={30}>Nach 30 Minuten</option>
               <option value={60}>Nach 1 Stunde (Standard)</option>
               <option value={120}>Nach 2 Stunden</option>
