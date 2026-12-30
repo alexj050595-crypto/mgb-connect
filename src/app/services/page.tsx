@@ -8,30 +8,17 @@ import Sidebar from "@/components/layout/Sidebar";
 import Topbar from "@/components/layout/Topbar";
 import ServiceListItem from "@/components/services/ServiceListItem";
 import { useServices } from "@/context/ServiceContext";
-import { useAuth } from "@/context/AuthContext";
-import { createClient } from "@/lib/supabase/client";
 import { getServiceStartTimestamp, isServiceUpcoming } from "@/lib/service-time";
 
 export default function ServicesPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [hideAfterMinutes, setHideAfterMinutes] = useState(60);
   const { myServices } = useServices();
-  const { user } = useAuth();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(interval);
   }, []);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    let active = true;
-    void createClient().from("member_preferences").select("service_hide_after_minutes").eq("user_id", user.id).maybeSingle().then(({ data }) => {
-      if (active && data?.service_hide_after_minutes != null) setHideAfterMinutes(Number(data.service_hide_after_minutes));
-    });
-    return () => { active = false; };
-  }, [user?.id]);
 
   const sortedServices = useMemo(() => [...myServices].sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time)), [myServices]);
   const upcomingServices = useMemo(() => sortedServices.filter((service) => isServiceUpcoming(service.dateISO, service.time, now)), [sortedServices, now]);
