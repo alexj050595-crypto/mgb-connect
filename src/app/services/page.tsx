@@ -10,7 +10,7 @@ import ServiceListItem from "@/components/services/ServiceListItem";
 import { useServices } from "@/context/ServiceContext";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
-import { getServiceStartTimestamp } from "@/lib/service-time";
+import { getServiceStartTimestamp, isServiceUpcoming } from "@/lib/service-time";
 
 export default function ServicesPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -35,7 +35,7 @@ export default function ServicesPage() {
 
   const sortedServices = useMemo(() => [...myServices].sort((a, b) => getServiceStartTimestamp(a.dateISO, a.time) - getServiceStartTimestamp(b.dateISO, b.time)), [myServices]);
   const cutoff = now - hideAfterMinutes * 60_000;
-  const upcomingServices = useMemo(() => sortedServices.filter((service) => service.status !== "completed" && getServiceStartTimestamp(service.dateISO, service.time) > cutoff), [sortedServices, cutoff]);
+  const upcomingServices = useMemo(() => sortedServices.filter((service) => isServiceUpcoming(service.dateISO, service.time, now)), [sortedServices, now]);
   const nextService = upcomingServices[0];
 
   return (
@@ -50,7 +50,7 @@ export default function ServicesPage() {
           <Link href="/services/past" className="inline-flex items-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] px-4 py-3 text-sm font-semibold text-amber-200 transition hover:bg-amber-300/[0.12]"><History size={17} />Meine vergangenen Dienste<ArrowRight size={16} /></Link>
         </div>
         {nextService && <div className="mb-6 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 backdrop-blur-2xl sm:mb-8 sm:rounded-[30px] sm:p-6"><div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"><div className="min-w-0"><p className="text-xs uppercase tracking-[0.18em] text-amber-300/80 sm:text-sm">Nächster Dienst</p><h2 className="mt-2 truncate text-2xl font-black text-white sm:text-3xl">{nextService.title}</h2><p className="mt-2 text-sm text-white/70 sm:text-base">{nextService.date} • {nextService.time}</p><p className="mt-1 text-sm text-white/60">Treffen {nextService.meeting}</p></div><div className="rounded-2xl border border-white/10 bg-black/20 px-5 py-3 text-center sm:py-4"><p className="text-sm text-white/50">Status</p><p className="mt-1 text-base font-bold text-white sm:text-lg">{getStatusLabel(nextService.status)}</p></div></div></div>}
-        {upcomingServices.length ? <section><div className="mb-4 sm:mb-5"><h2 className="text-xl font-bold text-white sm:text-2xl">Kommende Dienste</h2><p className="mt-1 text-sm text-white/50 sm:text-base">Dienste bleiben bis zur eingestellten Zeit nach ihrem Beginn hier sichtbar.</p></div><div className="space-y-3 sm:space-y-5">{upcomingServices.map((service) => <ServiceListItem key={service.id} id={service.id} date={service.date} time={service.time} title={service.title} status={service.status} />)}</div></section> : <div className="rounded-2xl border border-white/10 bg-white/[0.045] p-8 text-center backdrop-blur-2xl sm:rounded-[28px] sm:p-10"><h3 className="text-xl font-bold text-white sm:text-2xl">Keine bevorstehenden Dienste</h3><p className="mt-2 text-sm text-white/60 sm:text-base">Hier erscheinen deine nächsten eingeteilten Dienste. Bereits vergangene Dienste findest du im Verlauf.</p></div>}
+        {upcomingServices.length ? <section><div className="mb-4 sm:mb-5"><h2 className="text-xl font-bold text-white sm:text-2xl">Kommende Dienste</h2><p className="mt-1 text-sm text-white/50 sm:text-base">Kommende Dienste bleiben bis zum geplanten Termin hier sichtbar. Vergangene Termine findest du im persönlichen Verlauf.</p></div><div className="space-y-3 sm:space-y-5">{upcomingServices.map((service) => <ServiceListItem key={service.id} id={service.id} date={service.date} time={service.time} title={service.title} status={service.status} />)}</div></section> : <div className="rounded-2xl border border-white/10 bg-white/[0.045] p-8 text-center backdrop-blur-2xl sm:rounded-[28px] sm:p-10"><h3 className="text-xl font-bold text-white sm:text-2xl">Keine bevorstehenden Dienste</h3><p className="mt-2 text-sm text-white/60 sm:text-base">Hier erscheinen deine nächsten eingeteilten Dienste. Bereits vergangene Dienste findest du im Verlauf.</p></div>}
       </section>
     </main>
   );
