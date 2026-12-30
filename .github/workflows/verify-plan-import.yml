@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/mgb-plan-format-v1
+      - feature/service-history-and-import-fix
     paths:
       - "src/**"
       - "package.json"
@@ -15,7 +16,6 @@ on:
       - main
 
 permissions:
-  # Validate the current feature branch before the draft PR is considered for review.
   contents: read
 
 jobs:
@@ -28,4 +28,28 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+
+      - name: Audit dependency vulnerabilities
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          console.log("Vulnerability totals:", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            const via = (item.via ?? []).map((entry) =>
+              typeof entry === "string" ? entry : `${entry.title} [${entry.range}]`
+            ).join("; ");
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via,
+              nodes: item.nodes,
+            }));
+          }
+          NODE
+
       - run: npm run typecheck
