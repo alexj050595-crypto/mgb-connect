@@ -17,6 +17,7 @@ import { hasPermission } from "@/lib/permissions";
 const defaultFeatures = { exchange: true, points: true, ranking: true, news: true, notifications: true, calendar: false };
 const defaultServiceRules = { autoTakeover: true, leaderReject: true, points: true };
 const defaultNotifications = { serviceReminder: true, exchange: true, news: true, important: true };
+const defaultManagementRetentionDays = 30;
 
 type FeatureSettings = typeof defaultFeatures;
 type ServiceRuleSettings = typeof defaultServiceRules;
@@ -40,6 +41,7 @@ export default function AdminSettingsPage() {
   const [features, setFeatures] = useState<FeatureSettings>(defaultFeatures);
   const [serviceRules, setServiceRules] = useState<ServiceRuleSettings>(defaultServiceRules);
   const [notifications, setNotifications] = useState<NotificationSettings>(defaultNotifications);
+  const [managementRetentionDays, setManagementRetentionDays] = useState(defaultManagementRetentionDays);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -52,7 +54,7 @@ export default function AdminSettingsPage() {
     if (!user || !hasPermission(role, "manage_system")) return;
     async function loadSettings() {
       const supabase = createClient();
-      const { data, error: loadError } = await supabase.from("system_settings").select("key, value").in("key", ["features", "service_rules", "notifications"]);
+      const { data, error: loadError } = await supabase.from("system_settings").select("key, value").in("key", ["features", "service_rules", "notifications", "service_history"]);
       if (loadError) {
         setError(`Systemeinstellungen konnten nicht geladen werden: ${loadError.message}`);
         setLoading(false);
@@ -62,6 +64,10 @@ export default function AdminSettingsPage() {
         if (row.key === "features") setFeatures({ ...defaultFeatures, ...(row.value as Partial<FeatureSettings>) });
         if (row.key === "service_rules") setServiceRules({ ...defaultServiceRules, ...(row.value as Partial<ServiceRuleSettings>) });
         if (row.key === "notifications") setNotifications({ ...defaultNotifications, ...(row.value as Partial<NotificationSettings>) });
+        if (row.key === "service_history") {
+          const value = row.value as { managementRetentionDays?: number };
+          if (Number.isFinite(value.managementRetentionDays)) setManagementRetentionDays(Number(value.managementRetentionDays));
+        }
       }
       setLoading(false);
     }
@@ -104,6 +110,7 @@ export default function AdminSettingsPage() {
       { key: "features", value: features, updated_by: user.id },
       { key: "service_rules", value: serviceRules, updated_by: user.id },
       { key: "notifications", value: notifications, updated_by: user.id },
+      { key: "service_history", value: { managementRetentionDays }, updated_by: user.id },
     ];
     const { error: saveError } = await supabase.from("system_settings").upsert(rows, { onConflict: "key" });
     setSaving(false);
@@ -143,6 +150,16 @@ export default function AdminSettingsPage() {
 
       <Section icon={<CalendarDays size={21} />} eyebrow="Dienste" title="Dienstregeln" description="Lege fest, wie Dienste und Übernahmen grundsätzlich funktionieren.">
         <div className="space-y-3"><SettingRow title="Übernahmen sofort wirksam" description="Eine erfolgreiche Übernahme wird direkt dem neuen Messdiener zugeordnet." value={serviceRules.autoTakeover} onChange={() => toggleRule("autoTakeover")} /><SettingRow title="Leitung kann Übernahmen ablehnen" description="Berechtigte Personen können eine bereits erfolgte Übernahme zurückweisen." value={serviceRules.leaderReject} onChange={() => toggleRule("leaderReject")} /><SettingRow title="Punkte für Dienste" description="Abgeschlossene Dienste fließen in das Punktesystem ein." value={serviceRules.points} onChange={() => toggleRule("points")} /></div>
+      </Section>
+
+      <Section icon={<CalendarDays size={21} />} eyebrow="Archiv" title="Aufbewahrung in der Verwaltung" description="Lege fest, wie lange vergangene Dienste in Verwaltungsübersichten und der Anwesenheit noch sichtbar bleiben. Kommende Dienste bleiben unabhängig davon sichtbar.">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <label htmlFor="management-retention" className="block font-semibold text-white">Vergangene Dienste anzeigen für</label>
+          <p className="mt-1 text-sm leading-6 text-white/45">Diese Einstellung gilt einheitlich für Leitung, Planschreiber und Admins. Danach werden vergangene Dienste nur aus den normalen Verwaltungslisten ausgeblendet; Daten und Tauschverlauf bleiben erhalten.</p>
+          <select id="management-retention" value={managementRetentionDays} onChange={(event) => setManagementRetentionDays(Number(event.target.value))} className="mt-4 h-12 w-full max-w-sm rounded-xl border border-white/10 bg-[#111] px-4 text-sm text-white outline-none focus:border-amber-300/40">
+            <option value={1}>1 Tag</option><option value={7}>7 Tage</option><option value={14}>14 Tage</option><option value={30}>30 Tage (Standard)</option><option value={60}>60 Tage</option><option value={90}>90 Tage</option><option value={180}>180 Tage</option><option value={365}>1 Jahr</option>
+          </select>
+        </div>
       </Section>
 
       <Section icon={<Coins size={21} />} eyebrow="Punkte" title="Punktesystem" description="Die konkreten Punktwerte pro Dienst werden weiterhin am jeweiligen Dienst gespeichert."><div className="grid gap-3 sm:grid-cols-3"><ValueCard title="Normaler Dienst" value="10 Punkte" /><ValueCard title="Sonderdienst" value="15 Punkte" /><ValueCard title="Abschluss" value="Automatisch" /></div></Section>
