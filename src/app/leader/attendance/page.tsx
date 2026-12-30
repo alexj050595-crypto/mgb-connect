@@ -10,6 +10,7 @@ import { useRole } from "@/context/RoleContext";
 import { useAuth } from "@/context/AuthContext";
 import { useDemoMode } from "@/context/DemoModeContext";
 import { createClient } from "@/lib/supabase/client";
+import { DEFAULT_MANAGEMENT_RETENTION_DAYS, getServiceStartTimestamp } from "@/lib/service-time";
 
 type AttendanceStatus = "present" | "excused" | "unexcused" | null;
 type AttendanceRow = {
@@ -38,11 +39,28 @@ export default function LeaderAttendancePage() {
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<"current" | "archive">("current");
+  const [managementRetentionDays, setManagementRetentionDays] = useState(DEFAULT_MANAGEMENT_RETENTION_DAYS);
+  const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const supabase = useMemo(() => createClient(), []);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.from("system_settings").select("value").eq("key", "service_history").maybeSingle().then(({ data }) => {
+      if (!active || !data?.value || typeof data.value !== "object") return;
+      const value = data.value as { managementRetentionDays?: number };
+      if (Number.isFinite(value.managementRetentionDays)) setManagementRetentionDays(Number(value.managementRetentionDays));
+    });
+    return () => { active = false; };
+  }, [supabase]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const load = useCallback(async () => {
     if (!user || !canManage || demoLoading) return;
@@ -70,16 +88,11 @@ export default function LeaderAttendancePage() {
   useEffect(() => { void load(); }, [load]);
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person.display_name || "Ohne Namen"])), [people]);
-  const todayISO = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  }, []);
-
-  const groups = useMemo<ServiceGroup[]>(() => {
+    const groups = useMemo<ServiceGroup[]>(() => {
     const grouped = new Map<string, AttendanceRow[]>();
     for (const row of rows) {
       const memberId = row.taken_by ?? row.assigned_to;
-      if (!memberId || row.date_iso > todayISO) continue;
+      if (!memberId || getServiceStartTimestamp(row.date_iso, row.time) > now) continue;
       const key = [row.date_iso, row.time, row.title.trim().toLocaleLowerCase("de-DE")].join("|");
       const list = grouped.get(key) ?? [];
       list.push(row);
@@ -92,15 +105,14 @@ export default function LeaderAttendancePage() {
       time: serviceRows[0].time,
       rows: serviceRows.sort((a, b) => (peopleById.get(a.taken_by ?? a.assigned_to ?? "") ?? "").localeCompare(peopleById.get(b.taken_by ?? b.assigned_to ?? "") ?? "", "de")),
     })).sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
-  }, [rows, todayISO, peopleById]);
+  }, [rows, now, peopleById]);
 
-  const archiveCutoffISO = useMemo(() => {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 30);
-    return cutoff.getFullYear() + "-" + String(cutoff.getMonth() + 1).padStart(2, "0") + "-" + String(cutoff.getDate()).padStart(2, "0");
-  }, []);
-  const currentGroups = useMemo(() => groups.filter((group) => group.date >= archiveCutoffISO), [groups, archiveCutoffISO]);
-  const archivedGroups = useMemo(() => groups.filter((group) => group.date < archiveCutoffISO), [groups, archiveCutoffISO]);
+  const archiveCutoff = now - managementRetentionDays * 24 * 60 * 60_000;
+  const currentGroups = useMemo(() => groups.filter((group) => {
+    const start = getServiceStartTimestamp(group.date, group.time);
+    return start <= now && start >= archiveCutoff;
+  }), [groups, now, archiveCutoff]);
+  const archivedGroups = useMemo(() => groups.filter((group) => getServiceStartTimestamp(group.date, group.time) < archiveCutoff), [groups, archiveCutoff]);
   const visibleGroups = activeView === "current" ? currentGroups : archivedGroups;
 
   const filteredGroups = useMemo(() => {
@@ -211,7 +223,7 @@ export default function LeaderAttendancePage() {
           <div className="mt-8">
             <div className="mb-5 flex flex-col gap-4">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div><h2 className="text-xl font-bold text-white">{activeView === "current" ? "Aktuelle Anwesenheit" : "Anwesenheitsarchiv"}</h2><p className="mt-1 text-sm text-white/40">{activeView === "current" ? "Dienste der letzten 30 Tage – ältere Termine findest du im Archiv." : "Alle Dienste, die älter als 30 Tage sind, bleiben hier dauerhaft abrufbar."}</p></div>
+                <div><h2 className="text-xl font-bold text-white">{activeView === "current" ? "Aktuelle Anwesenheit" : "Anwesenheitsarchiv"}</h2><p className="mt-1 text-sm text-white/40">{activeView === "current" ? "Termine der letzten {managementRetentionDays} Tage – ältere Termine findest du im Archiv." : "Termine, die älter als {managementRetentionDays} Tage sind, bleiben hier dauerhaft abrufbar."}</p></div>
                 <div className="relative w-full sm:max-w-sm">
                 <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/25" />
                 <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Dienst oder Messdiener suchen..." className="w-full rounded-2xl border border-white/10 bg-white/[0.045] py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-amber-300/30 focus:bg-white/[0.065]" />
@@ -227,7 +239,7 @@ export default function LeaderAttendancePage() {
                 {filteredGroups.map((group) => <ServiceCard key={group.key} group={group} onClick={() => { setSelectedKey(group.key); setNotice(""); }} />)}
               </div>
             )}
-            {!loading && filteredGroups.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-12 text-center"><CalendarCheck size={30} className="mx-auto text-white/20" /><h2 className="mt-4 text-lg font-bold text-white">{activeView === "current" ? "Keine aktuellen Dienste" : "Das Archiv ist noch leer"}</h2><p className="mt-2 text-sm text-white/40">{search ? "Passe deine Suche an." : activeView === "current" ? "Dienste der letzten 30 Tage erscheinen hier." : "Ältere Dienste werden hier automatisch gesammelt."}</p></div>}
+            {!loading && filteredGroups.length === 0 && <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-12 text-center"><CalendarCheck size={30} className="mx-auto text-white/20" /><h2 className="mt-4 text-lg font-bold text-white">{activeView === "current" ? "Keine aktuellen Dienste" : "Das Archiv ist noch leer"}</h2><p className="mt-2 text-sm text-white/40">{search ? "Passe deine Suche an." : activeView === "current" ? "Termine der letzten {managementRetentionDays} Tage erscheinen hier." : "Ältere Termine werden hier automatisch gesammelt."}</p></div>}
           </div>
         )}
         <p className="mt-8 text-xs leading-5 text-white/30">Die Anwesenheit wird getrennt vom Dienststatus gespeichert. Eine Übernahme oder Abmeldung wird dadurch nicht überschrieben.</p>
